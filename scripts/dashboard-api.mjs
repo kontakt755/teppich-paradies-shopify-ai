@@ -1099,9 +1099,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     try { zugestelltLaut = zugestelltJeBestellung(leseSendungsJournal(dir)); } catch { /* siehe oben */ }
     // Uebliche Lieferzeit je Lieferant (Stammdaten): der naechste Schritt rechnet damit wie die Listen (#3650).
     // Kaputte oder fehlende Stammdaten meldet der Einkauf selbst; dann gelten 7/14 Tage.
-    let lieferzeiten = {};
-    try { lieferzeiten = leseStammdaten(stammdatenPfad(dir)).lieferanten || {}; } catch { /* siehe oben */ }
-    const lieferzeitFuer = id => lieferzeiten[id]?.lieferzeitWerktage ?? null;
+    // stammdatenFuer(): dieselbe Schreibweise der Kennung wie ueberall im Server. Gelesen erst beim ersten Bedarf.
+    let stamm = null;
+    const lieferzeitFuer = (id) => {
+      try { return stammdatenFuer(stamm ??= leseStammdaten(stammdatenPfad(dir)), id).lieferzeitWerktage ?? null; } catch { return null; }
+    };
     return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut, lieferzeitFuer,
       // Rueckruf "Muster vermisst" macht den Auftrag rot; kaputte Ablage: die Rueckrufliste meldet es selbst.
       rueckrufe: (() => { try { return leseRueckrufe(rueckrufePfad(dir)); } catch { return {}; } })(),
