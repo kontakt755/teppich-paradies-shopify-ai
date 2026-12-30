@@ -58,7 +58,16 @@ test('Gemessene Packmaße und Gewicht wählen GLS/GEL über den vorhandenen Rech
  const grenze=packVergleich({...paket,laenge:206,breite:15,hoehe:15},t,opts);assert.equal(grenze.empfehlung,'GLS','206 cm Rolle = 204 cm kurze Seite: GLS');assert.equal(packVergleich({...paket,laenge:207,breite:15,hoehe:15},t,opts).empfehlung,'GEL');
  const gross=packVergleich({...paket,laenge:250},t,opts);assert.equal(gross.gls.netto,null);assert.equal(gross.empfehlung,'GEL');
  const schwer=packVergleich({...paket,gewicht:41},t,opts);assert.equal(schwer.gls.netto,null);assert.equal(schwer.empfehlung,'GEL');
- const alt=packVergleich(paket,{...t,saetze:{...t.saetze,'GLS gültig bis':'2020-01-01','GEL gültig bis':'2020-01-01'}},opts);assert.equal(alt.empfehlung,null);
+ const alt=packVergleich(paket,{...t,saetze:{...t.saetze,'GLS gültig bis':'2020-01-01','GEL gültig bis':'2020-01-01'}},opts);
+ assert.equal(alt.empfehlung,'GLS','abgelaufener Diesel: mit dem letzten Wert weiter statt kein Preis');assert.equal(alt.gls.netto,klein.gls.netto);assert.match(alt.hinweise.join(),/GLS: Dieselzuschlag galt nur bis 01\.01\.2020/);assert.doesNotMatch(klein.hinweise.join(),/Dieselzuschlag/);
+});
+test('Packvergleich rechnet mit dem Depot-Avis, wie es auf den Rechnungen steht',()=>{
+ const {b,t}=basis();for(const f of t.felder)f.wert=b[f.zeile];
+ t.saetze['GEL Avis technisch']=1;t.saetze['GEL Avis Depot']=9;for(const f of t.felder)if(f.zeile===22)f.wert='Auto';
+ const mit=packVergleich({...paket,laenge:250},t,{zielPlz:'16515',abholPlz:'16515'}).gel.netto;
+ t.saetze['GEL Avis Depot']=1;
+ const ohne=packVergleich({...paket,laenge:250},t,{zielPlz:'16515',abholPlz:'16515'}).gel.netto;
+ assert(mit>ohne+7.9,`${mit} gegen ${ohne}`);
 });
 test('Echter Schein wird getrennt erfasst und sperrt Packstückänderungen',tst=>{
  const dir=umgebung(tst),{b,t}=basis();for(const f of t.felder)f.wert=b[f.zeile];

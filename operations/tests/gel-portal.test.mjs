@@ -561,3 +561,31 @@ test('Schluesselbund: Konto kommt aus der Konfiguration, ohne Konto keine Abfrag
   assert.equal(gelPasswort({ ausfuehren }), null);
   assert.equal(aufrufe.length, 1);
 });
+
+test('Angelegte Sendung, die kein GEL-Fall mehr ist, wird genau einmal gemeldet', async () => {
+  const angelegt = (extra = {}) => {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), JSON.stringify({ schema: 1, sendungen: { 'gid://shopify/Order/1': { bestellung: '#9001', stand: 'alt', status: 'hochgeladen', sendungsnummern: ['4711'], ...extra } } }));
+    return dir;
+  };
+  const lauf = (dir, extra = {}) => gelLauf({ privat: dir, kandidaten: [null], auftraege: [auftrag()], passwortLesen: () => 'x', hochladen: async () => { throw new Error('darf nicht'); }, jetzt, ...extra });
+
+  const dir = angelegt();
+  const r1 = await lauf(dir);
+  assert.equal(r1.neu, 1);
+  assert.match(r1.meldungen.join(), /#9001: Bestellung nach dem Anlegen geändert.*4711.*Nicht freigeben/);
+  assert.ok(leseGelJournal(dir).sendungen['gid://shopify/Order/1'].geaendert);
+  const r2 = await lauf(dir);
+  assert.equal(r2.neu, 0);
+  assert.equal(r2.meldungen.length, 1);
+
+  assert.match((await lauf(angelegt(), { auftraege: [auftrag({ storniert: true })] })).meldungen.join(), /storniert/);
+  // Nichts belegt: verschickt, nicht berechenbar, unbekannt, zu alt, nie angelegt.
+  assert.equal((await lauf(angelegt(), { statusAlle: { 'gid://shopify/Order/1::L1': { status: 'raus' } } })).meldungen.length, 0);
+  assert.equal((await lauf(angelegt(), { unberechnet: new Set(['gid://shopify/Order/1']) })).meldungen.length, 0);
+  assert.equal((await lauf(angelegt(), { auftraege: [] })).meldungen.length, 0);
+  assert.equal((await lauf(angelegt(), { auftraege: [auftrag({ datum: '2026-01-01T08:00:00Z' })] })).meldungen.length, 0);
+  assert.equal((await lauf(angelegt({ status: 'csv-bereit' }))).meldungen.length, 0);
+});
