@@ -6,11 +6,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 import { resolveBrowserExecutable } from '../browser-resolver.mjs';
 
 const { executablePath } = resolveBrowserExecutable({ playwrightChromium: chromium });
 const skip = executablePath ? false : 'kein Chromium vorhanden';
+// Issue 3589: die Reste-Tests zusaetzlich in WebKit (Safari), wenn installiert.
+const webkitDa = (() => { try { return fs.existsSync(webkit.executablePath()); } catch { return false; } })();
+const ENGINES = [['Chromium', skip, () => chromium.launch({ executablePath })], ['WebKit', webkitDa ? false : 'kein WebKit vorhanden', () => webkit.launch()]];
 const asset = name => fs.readFileSync(new URL(`../../assets/${name}`, import.meta.url), 'utf8');
 const BASIS = 'http://tp.test';
 
@@ -52,8 +55,8 @@ const SEITE = `<!doctype html><html><head><meta charset="utf-8"><meta name="view
 </body></html>`;
 
 // Warenkorb wie bei Shopify: jede Zeile aus /cart/add.js liegt danach in /cart.js.
-async function mitShop(pruefung, { cartJsFehler = false, korbStart = [], korbWarten = null } = {}) {
-  const browser = await chromium.launch({ executablePath });
+async function mitShop(pruefung, { cartJsFehler = false, korbStart = [], korbWarten = null, seite = SEITE, starten = () => chromium.launch({ executablePath }) } = {}) {
+  const browser = await starten();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const korb = [...korbStart];
@@ -63,7 +66,7 @@ async function mitShop(pruefung, { cartJsFehler = false, korbStart = [], korbWar
     let korbAbrufe = 0;
     await page.route(`${BASIS}/**`, (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname === '/products/test') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: SEITE });
+      if (url.pathname === '/products/test') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite });
       if (url.pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'application/javascript', body: asset(url.pathname.slice(8)) });
       if (url.pathname === '/cart/add.js') {
         const k = JSON.parse(route.request().postData());
@@ -348,3 +351,106 @@ test('In diesem Aufruf gekauft bleibt abgehakt, auch wenn das naechste Mass eine
     assert.notEqual(await s.felder(), '200x300');
   });
 });
+
+// ---- Reste aus der Pruefung von PR 3496 (Issue 3589) ----
+// Seite mit anderen Daten und zusaetzlichen Feldern (Band, Eckradius).
+const seiteMit = (daten, extra = '') => SEITE
+  .replace(JSON.stringify(DATEN), JSON.stringify({ ...DATEN, ...daten }))
+  .replace('<p data-fehler hidden></p>', extra + '<p data-fehler hidden></p>');
+
+for (const [engine, skip, starten] of ENGINES) {
+const imBrowser = (pruefung, o = {}) => mitShop(pruefung, { ...o, starten });
+
+// Zwei Varianten mit demselben Farbnamen: Der Text in _Zuschnitt unterscheidet sie nicht,
+// die Varianten-ID des Festpreis-Dienstes (_Quellvariante) schon.
+test(engine + ': ' + 'Festpreis-Zeile mit _Quellvariante zaehlt nur fuer genau diese Variante', { skip }, async () => {
+  const gleich = seiteMit({ varianten: DATEN.varianten.map((v) => ({ ...v, farbe: 'Grau' })) });
+  const festpreis = { id: 500, product_id: 501, quantity: 1, properties: { '_Maße': '200 × 300 cm', _Form: 'Rechteck', _Quellvariante: '2', _Zuschnitt: 'Testteppich nach Maß · Grau · 200 × 300 cm · Gekettelt · 6,00 m²' } };
+  await imBrowser(async (s) => {
+    await s.laden(MASSE);
+    assert.deepEqual(await s.fertig(), [], 'Variante 1 ist nicht gekauft, auch wenn der Farbname gleich ist');
+    assert.equal(await s.felder(), '200x300');
+    await s.page.evaluate(() => document.dispatchEvent(new CustomEvent('tp:farbe-wechsel', { detail: { variantId: 2 } })));
+    assert.deepEqual(await s.fertig(), ['200x300']);
+  }, { korbStart: [festpreis], seite: gleich });
+});
+
+test(engine + ': ' + 'Festpreis-Zeile mit _Quellvariante zaehlt auch ohne Farbe im Text von _Zuschnitt', { skip }, async () => {
+  const festpreis = { id: 500, product_id: 501, quantity: 1, properties: { '_Maße': '200 × 300 cm', _Form: 'Rechteck', _Quellvariante: '1', _Zuschnitt: 'Testteppich nach Maß · 200 × 300 cm' } };
+  await imBrowser(async (s) => {
+    await s.laden(MASSE);
+    assert.deepEqual(await s.fertig(), ['200x300']);
+  }, { korbStart: [festpreis] });
+});
+
+const BAENDER = [{ art: 'einfassband', nr: '12', name: 'Anthrazit', hex: '#333333' }, { art: 'einfassband', nr: '15', name: 'Sand', hex: '#ccbb99' }];
+test(engine + ': ' + 'Anderes Band zaehlt nicht als gekauft; ohne Bandwahl bleibt es wie bisher', { skip }, async () => {
+  const mitBand = seiteMit({ art: 'einfassband', baender: BAENDER }, '<div data-baender></div><p data-band-name></p>');
+  const band = (nr) => s0.page.evaluate((wert) => document.querySelector('[data-baender] input[value="' + wert + '"]').click(), nr);
+  let s0;
+  await imBrowser(async (s) => {
+    s0 = s;
+    await s.laden(MASSE);
+    assert.deepEqual(await s.fertig(), ['200x300'], 'noch kein Band gewaehlt: Abgleich ohne Band, wie vor der Aenderung');
+    await band('15');
+    assert.deepEqual(await s.fertig(), [], 'Sand liegt nicht im Warenkorb');
+    await band('12');
+    assert.deepEqual(await s.fertig(), ['200x300']);
+  }, { korbStart: [{ id: 1, product_id: 77, quantity: 600, properties: { 'Maße': '200 × 300 cm', Form: 'Rechteck', Bandfarbe: '12 Anthrazit' } }], seite: mitBand });
+});
+
+test(engine + ': ' + 'Anderer Eckradius zaehlt nicht als gekauft', { skip }, async () => {
+  const rundeEcken = SEITE
+    .replace(JSON.stringify(DATEN), JSON.stringify({ ...DATEN, formen: ['rechteck', 'abgerundete-ecken'] }))
+    .replace('value="oval"> Oval</label>', 'value="abgerundete-ecken"> Abgerundete Ecken</label>'
+      + [10, 20, 30].map((r, i) => `<label><input type="radio" name="tp-ek-radius-x" value="${r}"${i ? '' : ' checked'}> ${r} cm</label>`).join(''));
+  await imBrowser(async (s) => {
+    await s.laden('?breite=200&laenge=300&form=abgerundete-ecken&radius=20&masse=200x300,150x200');
+    assert.deepEqual(await s.fertig(), ['200x300']);
+    await s.page.evaluate(() => document.querySelector('[name="tp-ek-radius-x"][value="30"]').click());
+    await s.page.clock.runFor(50);
+    assert.deepEqual(await s.fertig(), [], 'Radius 30 cm liegt nicht im Warenkorb');
+    await s.page.evaluate(() => document.querySelector('[name="tp-ek-radius-x"][value="20"]').click());
+    await s.page.clock.runFor(50);
+    assert.deepEqual(await s.fertig(), ['200x300']);
+  }, { korbStart: [{ id: 1, product_id: 77, quantity: 600, properties: { 'Maße': '200 × 300 cm', Form: 'Abgerundete Ecken', Eckradius: '20 cm' } }], seite: rundeEcken });
+});
+
+test(engine + ': ' + 'Tastaturfokus bleibt auf der Masskachel, wenn die Kacheln neu aufgebaut werden', { skip }, async () => {
+  await imBrowser(async (s) => {
+    await s.laden(DREI);
+    await s.page.evaluate(() => document.querySelector('[data-groessen] [data-w="120"][data-l="180"]').focus());
+    s.korb.push(zeile('150 × 200 cm'));
+    await s.pageshow(true);
+    assert.deepEqual(await s.fertig(), ['150x200'], 'die Kacheln wurden neu aufgebaut');
+    assert.equal(await s.page.evaluate(() => { const a = document.activeElement; return a && a.dataset ? a.dataset.w + 'x' + a.dataset.l : ''; }), '120x180');
+  });
+});
+
+test(engine + ': ' + 'Fokus ausserhalb der Kacheln wird beim Neuaufbau nicht umgesetzt', { skip }, async () => {
+  await imBrowser(async (s) => {
+    await s.laden(DREI);
+    await s.page.evaluate(() => document.querySelector('[data-plus-mass]').focus());
+    s.korb.push(zeile('150 × 200 cm'));
+    await s.pageshow(true);
+    assert.equal(await s.page.evaluate(() => document.activeElement.hasAttribute('data-plus-mass')), true);
+  });
+});
+
+// Die Korrekturen betreffen nur die Haken: Was in den Warenkorb geht, bleibt Zeichen fuer Zeichen
+// gleich. Der Vergleichswert stammt vom Stand vor der Aenderung (main, 30.12.2026).
+test(engine + ': ' + 'Eingelegte Zeile unveraendert: Variante, Menge, Zeilenangaben und angezeigter Preis wie vor der Aenderung', { skip }, async () => {
+  const vorher = new URL('./fixtures/tp-einfass-mehrfachmass-zeilen.json', import.meta.url);
+  await imBrowser(async (s) => {
+    await s.laden(MASSE);
+    const summen = [];
+    for (let i = 0; i < 2; i++) {
+      summen.push(await s.page.evaluate(() => document.querySelector('[data-summe]').textContent));
+      await s.kaufen();
+    }
+    // _Gruppe ist je Kauf eine neue Kennung, alles andere muss gleich sein.
+    const ist = { summen, gesendet: JSON.parse(JSON.stringify(s.gesendet).replace(/"_Gruppe":"[^"]*"/g, '"_Gruppe":"x"')) };
+    assert.deepEqual(ist, JSON.parse(fs.readFileSync(vorher, 'utf8')));
+  });
+});
+}
