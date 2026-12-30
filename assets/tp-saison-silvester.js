@@ -1,5 +1,5 @@
 /* Saison-Banner Silvester: Feuerwerk mit echter Flugbahn (Luftwiderstand, Schwerkraft, Nachgluehen),
-   Berliner Silhouette, die im Licht der Raketen aufleuchtet, Spiegelung im Wasser, neue Jahreszahl in Gold.
+   Berliner Silhouette, die im Licht der Raketen aufleuchtet, Spiegelung im Wasser, neue Jahreszahl in Gold (erst ab 1. Januar).
    Sparsam: Funken gleicher Farbe, Helligkeit und Dicke werden gesammelt und in einem Strich gemalt,
    Himmels- und Horizontschein einer Explosion sind ein gemeinsames kleines Bild. */
 tpSaison('silvester', function () {
@@ -66,7 +66,7 @@ tpSaison('silvester', function () {
   }
   return {
     saat: 41,
-    start: function (e) { raketen.length = sterne.length = blitze.length = 0; naechste = .1; n = 0; var d = new Date(); jahr = d.getFullYear() + (d.getMonth() > 5 ? 1 : 0); kante = e.H - (e.mob ? 4.5 : 6); },
+    start: function (e) { raketen.length = sterne.length = blitze.length = 0; naechste = .1; n = 0; var d = new Date(); jahr = d.getMonth() < 6 ? d.getFullYear() : 0; /* vor Neujahr keine Zahl */ kante = e.H - (e.mob ? 4.5 : 6); },
     hinten: function (g, e) {
       var i, z = e.z, r;
       e.himmel(g, e, [[0, '#04061a'], [.45, '#0b1038'], [.74, '#231c5c'], [.9, '#5a3182'], [1, '#8a4a94']]);
@@ -100,7 +100,7 @@ tpSaison('silvester', function () {
       turm(g, b.x + (b.gross ? 30 : 15), kante + .5, b.gross ? 45 : Math.min(17, kante - e.ty1 - 1));
       g.fillStyle = e.verlauf(g, kante, e.H, [[0, '#2a2360'], [1, '#0a0d26']]); g.fillRect(0, kante, e.W, e.H - kante);
       for (i = 0; i < e.W / 5; i++) { g.fillStyle = z() < .7 ? 'rgba(255,200,120,' + z(.12, .5) + ')' : 'rgba(170,150,255,.3)'; g.fillRect(z(0, e.W), z(kante + .6, e.H), z(1.5, 6), .5); }
-      if (a.gross) {
+      if (a.gross && jahr) {
         g.font = '700 27px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; var y = e.H * .43;
         e.licht(g, a.x, y, 58, '255,180,70', .34); g.fillStyle = 'rgba(60,24,0,.85)'; g.fillText(jahr, a.x + .8, y + 1.4);
         g.fillStyle = e.verlauf(g, y - 11, y + 11, [[0, '#fff6cf'], [.42, '#f6cd6a'], [.5, '#c98a26'], [.58, '#f3c35c'], [1, '#fff0b8']]); g.fillText(jahr, a.x, y); g.strokeStyle = 'rgba(255,248,215,.65)'; g.lineWidth = .4; g.strokeText(jahr, a.x, y);

@@ -181,7 +181,7 @@ export function attrappe({ dir, uhr }) {
       s.mails.delete(id);
       const neu = { ...m, id: s.neueId(), ordner: nach };
       s.mails.set(neu.id, neu);
-      return { nach: nach === 'INBOX' ? 'Posteingang' : nach, art: ordnerArt(nach), id: neu.id };
+      return { nach: nach === 'INBOX' ? 'Posteingang' : nach, art: ordnerArt(nach), id: neu.id, von: schluesselVon(m.ordner) };
     },
     markiereGelesen: async (_, { id, gelesen }) => { holen(id).gelesen = gelesen !== false; },
   };

@@ -44,6 +44,7 @@ function produkt(o = {}) {
   if (o.label) service.einfass_label = { value: o.label };
   return {
     title: o.title ?? 'Solvana Teppich nach Maß', handle: 'solvana-teppich-nach-mass', type: 'Teppich nach Maß',
+    description: o.description ?? '<h3>Pflege</h3><p>Regelmäßig saugen.</p>',
     tags: o.tags ?? [], variants: [], available: o.available ?? true, price_min: o.min ?? 27, price_max: o.max ?? 27,
     options_with_values: [{ name: 'Farbe', values: o.farben ?? ['Sand', 'Grau'] }],
     metafields: { service, custom: { preis_pro_001_qm: { value: o.p001 ?? true } }, aktion: {} },
@@ -153,6 +154,20 @@ test('Bestellweg nennt die Farbe nur bei mehr als einer Farbe', async () => {
   const html = await render('tp-mass-faq', { product: produkt({ farben: ['Beige'] }), variant: variante() });
   assert.doesNotMatch(html, /Farbe wählen/);
   assert.match(html, />Breite und Länge in Zentimetern eingeben/);
+});
+
+// Werkbank w-516: Pflegefrage nur, wo die Beschreibung selbst nichts zur Pflege sagt.
+test('Pflegefrage nur ohne eigenen Pflege-Eintrag und nur, wenn bestellbar', async () => {
+  const namen = async (o, v) => (await fragen(produkt(o), v)).map((x) => x.name);
+  const frage = 'Wie pflege ich diesen Teppich?';
+  const ohne = await fragen(produkt({ description: '<p>Ein pflegeleichter Teppich.</p>' }));
+  assert.equal(ohne.at(-1).name, frage);
+  assert.match(ohne.at(-1).acceptedAnswer.text, /tupfen und nicht reiben\.$/);
+  const html = await render('tp-mass-faq', { product: produkt({ description: '' }), variant: variante() });
+  assert.ok(html.includes(`>${frage}</summary>`) && html.includes(`>${ohne.at(-1).acceptedAnswer.text}</p>`));
+  assert.ok(!(await namen({})).includes(frage), 'Abschnitt Pflege');
+  assert.ok(!(await namen({ description: '<table><tr><th>Pflege</th><td>saugen</td></tr></table>' })).includes(frage), 'Tabellenzeile Pflege');
+  assert.deepEqual(await namen({ description: '', available: false }, variante({ available: false })), []);
 });
 
 test('Fertig: Pauschale im Preis und im Text, abweichende Preise nennen die Ausführung', async () => {

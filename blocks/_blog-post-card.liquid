@@ -38,11 +38,12 @@
   }
 
   .blog-post-item--horizontal:has(.blog-post-card__image-container) .blog-post-card {
-    & > *:first-child {
+    /* TP: Klassen statt *:first-child und *:last-child (qa/has-ziel-guard.mjs) */
+    & > .blog-post-card__image-container {
       flex-basis: 70%;
     }
 
-    & > *:last-child {
+    & > .blog-post-card__content {
       flex-basis: 30%;
     }
   }

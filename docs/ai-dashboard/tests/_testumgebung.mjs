@@ -6,6 +6,7 @@
 // wuerde dann gegen ~/teppich-paradies-analyse des jeweiligen Rechners laufen
 // und je nach Maschine anders ausfallen (mit Passwort verlangt jede Route eine
 // Anmeldung und liefert die Anmeldeseite statt der erwarteten Antwort).
+import '../../../scripts/test-kein-netz.mjs';
 import path from 'node:path';
 import { wegwerfOrdner } from '../../../scripts/test-temp.mjs';
 

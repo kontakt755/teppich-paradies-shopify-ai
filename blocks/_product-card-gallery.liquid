@@ -28,10 +28,10 @@
         {%- assign tp_pcg_prozent = tp_pcg_v.compare_at_price | minus: tp_pcg_v.price | times: 100.0 | divided_by: tp_pcg_v.compare_at_price | round -%}
       {%- endif -%}
       {%- assign tp_pcg_badge_ab = settings.tp_rabatt_badge_ab | default: 10 -%}
-      {%- if tp_pcg_sale and product.available and tp_pcg_prozent >= tp_pcg_badge_ab -%}
+      {%- if tp_pcg_sale and tp_pcg_v.available and tp_pcg_prozent >= tp_pcg_badge_ab -%}
         {%- comment -%} Rabattbadge statt weissem "Angebot"-Kasten (2026-09-24), Prozent dynamisch {%- endcomment -%}
         <span class="tp-rabatt-badge tp-rabatt-badge--karte">−{{ tp_pcg_prozent }}&nbsp;%</span>
-      {%- elsif tp_pcg_aktion == 'uvp' and product.tags contains 'sonderposten' and product.available and tp_pcg_v.compare_at_price > tp_pcg_v.price -%}
+      {%- elsif tp_pcg_aktion == 'uvp' and product.tags contains 'sonderposten' and tp_pcg_v.available and tp_pcg_v.compare_at_price > tp_pcg_v.price -%}
         {%- comment -%}
           Restrollen (Inhaber 2026-11-06): Abstand zur UVP als rote Pille im Bild,
           abgerundet wie in tp-uvp-zeile. Immer mit "ggue. UVP" - die Rollen wurden

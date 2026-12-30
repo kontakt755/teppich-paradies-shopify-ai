@@ -55,7 +55,7 @@ const ALLGEMEIN = new Set([
 /** Rollenbreiten sind keine Qualitaet. */
 const BREITEN = new Set(['100', '133', '150', '200', '250', '300', '366', '400', '450', '500']);
 
-/** Unterscheidende Woerter einer Qualitaetsbezeichnung ("Doria 400 cm Sprint 027" -> doria, sprint, 027). */
+/** Unterscheidende Woerter einer Qualitaetsbezeichnung ("Testflor 400 cm Testlinie 901" -> testflor, testlinie, 901). */
 export function kennwoerter(text) {
   return [...new Set(woerter(text).filter(w => !ALLGEMEIN.has(w) && !BREITEN.has(w) && !/^\d{1,2}$/.test(w) && !/^\d+(cm|mm)$/.test(w)))];
 }

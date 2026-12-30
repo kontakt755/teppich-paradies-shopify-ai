@@ -25,13 +25,14 @@
   <a class="tp-s-btn tp-s-btn--wa" href="{{ section.settings.whatsapp }}" rel="noopener" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20l1.3-3.8A8 8 0 1 1 8 19.2z"/></svg>{{ section.settings.label_wa | escape }}</a>
   {%- comment -%}
     Ein Anker zeigt nur auf der Startseite auf die Kontakt-Section. Ueberall
-    sonst waere der Knopf tot - dort fuehrt er zur Kontaktseite.
+    sonst waere der Knopf tot - dort fuehrt er zum Formular der Kontaktseite
+    (thema=anfrage springt dorthin, assets/tp-sample-request.js).
   {%- endcomment -%}
   {%- liquid
     assign anfrage = section.settings.anfrage_link | default: '#tp-kontakt'
     assign erstes_zeichen = anfrage | slice: 0
     if erstes_zeichen == '#' and template.name != 'index'
-      assign anfrage = routes.root_url | append: 'pages/kontakt' | replace: '//', '/'
+      assign anfrage = routes.root_url | append: 'pages/kontakt?thema=anfrage' | replace: '//', '/'
     endif
     # Serviceseiten mit eigenem Formular: dorthin statt zur Kontaktseite.
     capture tp_sk_eigenes

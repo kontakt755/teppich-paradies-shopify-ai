@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { Liquid } from 'liquidjs';
 import { ladeLieferantenNamen } from '../../scripts/masstepich/lib.mjs';
 
 // Block und Regelwerk muessen dieselben Regeln und Zubehoer-Handles nennen.
@@ -81,4 +82,17 @@ test('keine Lieferantennamen im Block oder Regelwerk', () => {
     assert.ok(!kleinBlock.includes(name), 'Block nennt einen internen Lieferantennamen');
     assert.ok(!kleinDoc.includes(name), 'Regelwerk nennt einen internen Lieferantennamen');
   }
+});
+
+// Kundentest 29.12.2026: Bei gedaemmtem Klickvinyl fehlte die Unterlage ohne Erklaerung.
+test('integrierte Daemmung: Satz statt Unterlagen, nur wenn das Feld true ist', async () => {
+  const code = block.replace(/{%-?\s*(doc|stylesheet|schema)\s*-?%}[\s\S]*?{%-?\s*end\1\s*-?%}/g, '');
+  const html = (wert) => new Liquid().parseAndRender(code, {
+    block: { id: 'b', settings: { titel: 'Passendes Zubehör' } }, collections: {},
+    product: { type: 'Klickvinyl', tags: [], metafields: { custom: { belagsart: { value: 'Klick-Vinyl' }, daemmung_integriert: { value: wert } } } },
+    closest: {},
+  });
+  const satz = /<p class="tp-ze__gruppe-titel">Unterlage<\/p>\s*<p[^>]*>Dämmung integriert, keine zusätzliche Unterlage nötig<\/p>/;
+  assert.match(await html(true), satz);
+  for (const wert of [false, null]) assert.doesNotMatch(await html(wert), /Dämmung integriert/);
 });

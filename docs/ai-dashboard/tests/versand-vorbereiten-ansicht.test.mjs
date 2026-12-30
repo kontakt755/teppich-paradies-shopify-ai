@@ -1,7 +1,9 @@
 // Reiter "Versand" (ansichten/einkauf/versand-vorbereiten.mjs): reine HTML-Bausteine ohne DOM. Nur erfundene Daten.
+import './_testumgebung.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { MAIL_AUFHEBEN } from '../../../operations/lib/gel-portal.mjs';
 import { versandKarteHtml, versandVorbereitenHtml, versandVorbereiten, verwerfeVersandVorbereiten } from '../ansichten/einkauf/versand-vorbereiten.mjs';
 
 const block = (extra = {}) => ({
@@ -43,6 +45,28 @@ test('Karte: Entwurf liegt schon bereit -> "Entwurf öffnen" statt "anlegen"; oh
   const teil = versandKarteHtml(kandidat({ vollstaendig: false, wartetAufWare: ['Zweiter Boden'] }));
   assert.match(teil, /Nur ein Teil ist da/);
   assert.match(teil, /Zweiter Boden/);
+});
+
+test('Karte: Auftrag gesperrt -> Hinweis statt Auftragstext und Entwurf, Portal und Buchen bleiben', () => {
+  const h = versandKarteHtml(kandidat({ gel: { sperre: true, text: 'Unklar, bitte <im Portal> nachsehen.', entwurf: false }, unterlagen: { ...kandidat().unterlagen, spedition: null } }), { entwuerfeLink: 'https://mail.example.invalid/' });
+  assert.match(h, /<p class="notice warn small">Unklar, bitte &lt;im Portal&gt; nachsehen\.<\/p>/);
+  assert.doesNotMatch(h, /Auftragstext|data-vv-entwurf/);
+  assert.match(h, /GEL-Portal öffnen/);
+  assert.match(h, /Als versendet buchen/);
+  assert.doesNotMatch(versandKarteHtml(kandidat()), /Unklar/);
+  const mitEntwurf = versandKarteHtml(kandidat({ gel: { sperre: true, text: 'Erst klären.', entwurf: true }, unterlagen: { ...kandidat().unterlagen, spedition: null } }), { entwuerfeLink: 'https://mail.example.invalid/' });
+  assert.match(mitEntwurf, /Erst klären\. <a href="https:\/\/mail\.example\.invalid\/"[^>]*>Entwürfe öffnen<\/a>/);
+});
+
+test('Karte: Mail-Sperre hat den Aufheben-Knopf (nicht lesend), Vermerk danach; Portalfelder und Auftragstext sind verschieden markiert', () => {
+  const gesperrt = kandidat({ gel: { sperre: true, text: 'Erst klären.', mail: { art: 'kopiert', am: '2026-12-04T10:00:00Z' } }, unterlagen: { ...kandidat().unterlagen, spedition: null } });
+  assert.match(versandKarteHtml(gesperrt), new RegExp(`data-vv-mail-aufheben="gid://shopify/Order/1" data-vv-am="2026-12-04T10:00:00Z" data-vv-art="kopiert">${MAIL_AUFHEBEN}</button>`));
+  assert.doesNotMatch(versandKarteHtml(gesperrt, { lesend: true }), /data-vv-mail-aufheben/);
+  const danach = versandKarteHtml(kandidat({ gel: { sperre: true, text: 'Läuft.', vermerk: 'Von <Chef> bestätigt.' } }));
+  assert.match(danach, /Von &lt;Chef&gt; bestätigt\./);
+  assert.doesNotMatch(danach, /data-vv-mail-aufheben/);
+  assert.match(versandKarteHtml(kandidat()), /data-vv-art="felder">Alles kopieren/);
+  assert.match(versandKarteHtml(kandidat()), /data-vv-weg="GEL">Text kopieren/);
 });
 
 test('Karte GLS: Kopierblock mit Feldern, offen; Packstation-Hinweis; ohne Vorschlag "Noch kein Vorschlag"', () => {
@@ -100,6 +124,7 @@ test('Karte easyConnect: kein Kopierblock, "Label erstellt" ist nicht verschickt
   const offen = versandKarteHtml(gls({ easyConnect: { stand: 'offen', nummern: [] } }));
   assert.match(offen, /Kommt über easyConnect: Label noch nicht erstellt/);
   assert.match(offen, /easyConnect öffnen/);
+  assert.match(versandKarteHtml(gls({ easyConnect: { stand: 'offen', nummern: [] }, gel: { sperre: true, text: 'Schon im Portal.', entwurf: false } })), /<p class="notice warn small">Schon im Portal\.<\/p>/);
   assert.doesNotMatch(offen, /Felder für das GLS-Portal/);
   assert.doesNotMatch(offen, /type="hidden" name="nummer"/);
   assert.match(offen, /Nummer kommt nicht an\? Von Hand eintragen/);

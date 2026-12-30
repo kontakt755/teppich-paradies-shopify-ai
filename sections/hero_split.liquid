@@ -206,6 +206,15 @@
         -webkit-line-clamp: 2;
         line-clamp: 2;
         overflow: hidden;
+        padding-inline-end: 56px;
+      }
+
+      /* "Mehr" rechts neben der zweiten Textzeile statt in eigener Zeile (44 px, Issue 2999). */
+      .hero-feature-split__kurz-{{ hero_id }} { position: relative; }
+
+      .hero-feature-split__schalter-{{ hero_id }}:not(:checked) ~ .hero-feature-split__mehr-{{ hero_id }} {
+        position: absolute;
+        inset: auto 0 -10px auto;
       }
 
       .hero-feature-split__mehr-{{ hero_id }} {
@@ -257,6 +266,13 @@
 
     .hero-feature-split__heading-{{ hero_id }} {
       font-size: {{ section.settings.heading_size_desktop }}px;
+    }
+  }
+
+  /* Tablet: dieselbe Kante wie Brotkrumen und Raster (sections/main-collection.liquid) */
+  @media screen and (min-width: 768px) and (max-width: 1099.98px) {
+    .hero-feature-split__inner-{{ hero_id }} {
+      padding: 0 40px;
     }
   }
 {% endstyle %}

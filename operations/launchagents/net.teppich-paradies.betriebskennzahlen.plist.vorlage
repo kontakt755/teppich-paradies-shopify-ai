@@ -11,6 +11,10 @@
   <key>ProgramArguments</key>
   <array>
     <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/dienst-status.mjs</string>
+    <string>dienst-betriebskennzahlen</string>
+    <string>--</string>
+    <string>__NODE_PFAD__</string>
     <string>__HOME__/tp-dashboard/operations/scripts/betriebskennzahlen.mjs</string>
     <string>--schreiben</string>
   </array>

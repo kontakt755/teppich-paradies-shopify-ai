@@ -1,0 +1,30 @@
+{%- doc -%}
+  Klasse eines Filterwerts, der erst nach "Mehr anzeigen" erscheint, sonst nichts.
+  Aufrufer: snippets/list-filter.liquid.
+
+  Die gaengigste Wohnzimmergroesse 160 x 230 cm bleibt immer sichtbar: In der nach
+  Zahl geordneten Liste stand sie hinter allen kleinen Groessen (Kundentest 2026-12-29).
+
+  @param {number} pos - Platz in der Liste, ab 1
+  @param {number} sichtbar - Anzahl der sofort sichtbaren Werte
+  @param {boolean} mehr - die Liste hat "Mehr anzeigen"
+  @param {string} stil - 'horizontal' oder 'vertical'
+  @param {object} filter - der Listenfilter
+  @param {object} value - der Filterwert
+{%- enddoc -%}
+{%- liquid
+  if mehr and pos > sichtbar
+    assign tp_fv_klasse = 'hidden'
+    if stil == 'horizontal'
+      assign tp_fv_klasse = 'mobile:hidden'
+    endif
+    if filter.param_name == 'filter.v.option.größe'
+      # Teil der Werte traegt geschuetzte Leerzeichen (U+00A0)
+      assign tp_fv_mass = value.label | replace: ' ', ' '
+      if tp_fv_mass == '160 × 230 cm'
+        assign tp_fv_klasse = ''
+      endif
+    endif
+    echo tp_fv_klasse
+  endif
+-%}

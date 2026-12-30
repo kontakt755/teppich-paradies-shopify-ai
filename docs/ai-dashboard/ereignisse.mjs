@@ -49,6 +49,7 @@ import { fotosEreignisseBinden, fotosAenderung } from './ansichten/fotos.mjs';
 import { socialEingabe, socialAbsenden, socialKlick } from './ansichten/social.mjs';
 import { arbeitKlick } from './ansichten/arbeit.mjs';
 import { freigabenAbsenden, freigabenKlick } from './ansichten/freigaben.mjs';
+import { vorbereitetToggle } from './bausteine/vorbereitet-liste.mjs';
 import { akquiseKlick, akquiseAenderung } from './ansichten/akquise.mjs';
 import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
 import { dolmetscherKlick, dolmetscherEingabe, dolmetscherAenderung } from './ansichten/dolmetscher.mjs';
@@ -56,12 +57,13 @@ import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen, ladenNeuLaden } from './ansichten/laden.mjs';
 import { uebergabeKlick, uebergabeAbsenden, uebergabeEingabe, uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
-import { abmeldenErlaubt, notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
+import { abmeldenErlaubt, notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen, postTaste } from './ansichten/post.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
   // Aufklappbare Startseiten-Abschnitte merken sich Auf/Zu je Abschnitt (nicht je Aufgabe).
   document.addEventListener('toggle', e => {
+    if (vorbereitetToggle(e)) return;
     const d = e.target.closest?.('details[data-collapsible]');
     if (!d) return;
     try { localStorage.setItem(`tp-heute-${d.dataset.collapsible}`, d.open ? '1' : '0'); } catch {}
@@ -208,8 +210,9 @@ export function bindEvents() {
   document.addEventListener('keydown', e => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#paletteRoot').children.length ? closePalette() : openPalette(); return; }
-    if (e.key === 'Escape') { if (mehrOffen()) schliesseMehr(); else if ($('#paletteRoot').children.length) closePalette(); else if ($('#dialogRoot').children.length) $('#dialogRoot').innerHTML = ''; else if (state.route.params.get('task')) closeTask(); else schliesseHinweis(); return; }
+    if (e.key === 'Escape') { postTaste(e); if (mehrOffen()) schliesseMehr(); else if ($('#paletteRoot').children.length) closePalette(); else if ($('#dialogRoot').children.length) $('#dialogRoot').innerHTML = ''; else if (state.route.params.get('task')) closeTask(); else schliesseHinweis(); return; }
     if (inField || $('#dialogRoot').children.length || $('#paletteRoot').children.length) return;
+    if (postTaste(e)) return;
     if (e.key === '/') { e.preventDefault(); openPalette(); return; }
     // "n" wie neu: Schnellerfassung von jeder Seite aus.
     if (e.key === 'n' && state.capabilities.mode === 'local') { e.preventDefault(); openOrgSchnell(); return; }

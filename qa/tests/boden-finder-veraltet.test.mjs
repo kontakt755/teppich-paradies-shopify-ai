@@ -8,6 +8,7 @@ import vm from 'node:vm';
 // finder-raummass-uebergabe.test.mjs); nichts wird verschickt.
 const require = createRequire(import.meta.url);
 require('../../assets/tp-rollware-art.js');
+require('../../assets/tp-raummass.js');
 require('../../assets/tp-boden-finder.js');
 const finder = globalThis.TPBodenFinder.logik;
 const source = readFileSync(new URL('../../assets/tp-boden-finder.js', import.meta.url), 'utf8');

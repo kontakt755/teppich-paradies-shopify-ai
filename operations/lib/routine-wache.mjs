@@ -26,6 +26,8 @@
  *    sekretaer-antwort.mjs (auch verschieben/zurueck: nur erlaubte Ablagen, nie Loeschen), date, jq; create_draft mit denselben Textregeln wie oben, aber ohne Vorpruefung des
  *    Empfaengers (der Entwurf bleibt ein Entwurf, ein Mensch sendet) und hoechstens FRAGE_ENTWUERFE_MAX je Lauf;
  *    label_thread nur die festen Labels.
+ *  - Lauf sekretaer-frage-lokal (w-684, ohne Konnektor): dieselbe Leseliste und dieselben Befehle, dazu
+ *    sekretaer-antwort.mjs suchen/lesen (Postfach nur lesend); gar keine Gmail-Werkzeuge.
  */
 
 import fs from 'node:fs';
@@ -34,7 +36,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
   LAEUFE, arbeitsOrdner, auftragPfad, entwuerfeLabels, entwuerfeOrdner, sperrPfad,
-  ENTWUERFE_LABELS_NIE, ENTWUERFE_MAX_VERLAEUFE, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, FRAGE_ENTWUERFE_MAX,
+  ENTWUERFE_LABELS_NIE, ENTWUERFE_MAX_VERLAEUFE, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, FRAGE_ENTWUERFE_MAX, FRAGE_LOKAL,
 } from './routinen.mjs';
 
 /** Adresse eines claude.ai-Artefakts (Werkbank) im Auftragstext. */
@@ -125,7 +127,7 @@ export function lesbar(datei, ctx) {
   if (ENV_DATEI.test(String(datei))) return false;
   return innerhalb(datei, ctx.arbeit)
     || (innerhalb(datei, ctx.ergebnisse) && path.resolve(String(datei)).includes(`${path.sep}tool-results${path.sep}`))
-    || (ctx.lauf === 'sekretaer-frage' && frageLesbar(datei, ctx.privat));
+    || (['sekretaer-frage', FRAGE_LOKAL].includes(ctx.lauf) && frageLesbar(datei, ctx.privat));
 }
 
 /**

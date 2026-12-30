@@ -166,6 +166,7 @@ function frageKarte(f) {
     <fieldset class="zl-wahl"><legend>${esc(f.frage)}</legend>
       ${f.optionen.map(o => `<label><input type="radio" name="label" value="${esc(o.label)}"${o.label === f.empfehlung ? ' checked' : ''}><span class="zl-wahl-text"><span>${esc(o.label)}${o.label === f.empfehlung ? ' <span class="badge p3">Empfehlung</span>' : ''}</span>${o.beschreibung ? `<span class="small muted">${esc(o.beschreibung)}</span>` : ''}</span></label>`).join('')}
     </fieldset>
+    ${f.gekuerzt?.length ? `<p class="small muted">Text gekürzt, vollständig in der Werkbank${f.werkbankId ? ` (${esc(f.werkbankId)})` : ''}.</p>` : ''}
     ${f.freitextErlaubt ? `<label class="werkbank-freitext" style="display:grid;gap:4px;margin-top:10px"><span class="small muted">Ergänzung (optional)</span><textarea name="freitext" rows="2" maxlength="1000" style="width:100%;font:inherit"></textarea></label>` : ''}
     <div class="decide-actions" style="margin-top:12px"><button class="btn btn-primary" type="submit">Antwort senden</button></div>
   </form>`;

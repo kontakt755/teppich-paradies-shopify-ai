@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { absichern, anweisungAnKi } from '../lib/ladenpost-ki-schutz.mjs';
 import { ART } from '../lib/ladenpost-ki-fakten.mjs';
+import { rechenzeitMs } from './_rechenzeit.mjs';
 
 const bestellung = { art: ART.bestellung, text: 'Bestellung #9103: 8 Pakete · Brisanto Eiche Creme – Klickvinyl 6mm' };
 const stellen = (satz, fakten = [bestellung], o = {}) => absichern(`Guten Tag,\n\n${satz}`, { fakten, ...o }).stellen.map(s => s.stelle);
@@ -65,14 +66,12 @@ test('Anweisung an die KI: weitere Formen, alles bisher Erkannte bleibt; harmlos
 });
 
 test('Lange Zahlenreihen halten den Dienst nicht auf', () => {
-  // Vorher rund eine Minute fuer 4.000 Zeichen, jetzt wenige Millisekunden; die Schranke laesst einem ausgelasteten Rechner Luft.
+  // Vorher rund eine Minute fuer 4.000 Zeichen, jetzt rund 0,1 s; gemessen wird Rechenzeit, damit ein ausgelasteter Rechner nicht mitzaehlt.
   const raeume = Array.from({ length: 200 }, (_, i) => `Raum ${i + 1} mit ${i + 2} x 3,5 m Breite`).join(', ');
   for (const [name, reihe] of [['Kommas', '6, '.repeat(2000)], ['x', '6 x '.repeat(1500)], ['Masswörter', 'Breite 6 mm, '.repeat(460)], ['Räume', raeume], ['ohne Leerzeichen', '6,'.repeat(3000)]]) {
-    const start = performance.now();
     const text = `Die Maße sind ${reihe.slice(0, 5900)}`;
-    absichern(`Guten Tag,\n\n${text}`, { stichworte: text.slice(0, 1000), fakten: [bestellung, { art: ART.kunde, text: `Der Kunde schreibt: ${text.slice(0, 4000)}` }] });
-    const ms = performance.now() - start;
-    assert.ok(ms < 5000, `${name}: ${Math.round(ms)} ms`);
+    const ms = rechenzeitMs(() => absichern(`Guten Tag,\n\n${text}`, { stichworte: text.slice(0, 1000), fakten: [bestellung, { art: ART.kunde, text: `Der Kunde schreibt: ${text.slice(0, 4000)}` }] }));
+    assert.ok(ms < 5000, `${name}: ${Math.round(ms)} ms Rechenzeit`);
   }
 });
 

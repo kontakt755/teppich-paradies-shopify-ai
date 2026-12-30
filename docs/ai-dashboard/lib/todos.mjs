@@ -20,10 +20,12 @@ import { WARTESCHWELLEN, tageMitBezug, warteAmpel } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
 import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
+import { direktFrist } from './musterweg.mjs';
+import { fristErreicht } from './muster-frist.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
-import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
+import { lieferantNochOffen, ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
 import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
 import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
@@ -53,9 +55,13 @@ export const FRISTEN = Object.freeze({
 // 'alles' ist die Vereinigung aller Bereiche (Inhaber-Chip "Alles"). 'inhaber' bleibt die
 // fruehere Fokus-Sicht (Freigaben, Rotes, Eigenes) fuer alte Links - der Chip "Alles" zeigte
 // sie bis 2026-10-19 und verschwieg damit normale Laden-Arbeit (Codex-Audit).
-// 'buero' (seit 2026-11-11, w-234): Freigaben, neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero = Alles.
-export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'alles']);
-export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', alles: 'Alles' });
+// 'buero' (seit 2026-11-11, w-234): neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero + Technik = Alles.
+// 'technik' (seit 2026-12-23, Paket CC-ROLLEN-BAU): Freigaben aus den Entwicklungsaufgaben (GitHub). Sie standen unter
+// "Buero" zwischen Laden-Arbeit; jetzt eigener Chip, damit Buero am Laden-PC nur Laden-nahe Arbeit zeigt.
+export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'technik', 'alles']);
+export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', technik: 'Technik', alles: 'Alles' });
+/** Sichten mit eigenem Bereich (ohne die Sammelsichten "inhaber" und "alles"). */
+const BEREICHE = ['laden', 'website', 'buero', 'technik'];
 
 /**
  * Haengt ein Muster laenger als so viele Werktage aus demselben Grund bei der Musterautomatik, ist es
@@ -279,7 +285,17 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
   if (unbestellt.length) return { spalte: 'wir', art: 'bestellen', schritt: `${artWort(unbestellt)} bestellen`, alterTage: seitBestellung, positionen: unbestellt };
   if (ausLager.length) return { spalte: 'wir', art: 'zuschneiden', schritt: 'Aus eigenem Lager zuschneiden', alterTage: seitBestellung, positionen: ausLager };
   const maxTage = (liste, feld) => liste.reduce((m, x) => Math.max(m, tageSeit(x.eintrag?.[feld], jetzt) ?? 0), 0);
-  const bestellt = mit('bestellt').filter(x => !istLagerware(x.p, x.eintrag));
+  const alleBestellt = mit('bestellt').filter(x => !istLagerware(x.p, x.eintrag));
+  // Direktmuster mit belegter Bestellmail (Inhaber 25.12.2026, lib/muster-frist.mjs): kein Nachhaken. Ist sonst nichts
+  // offen, sagt die Lage, wo sie vermutlich sind - ohne Tageszahl, sonst faerbte das Alter sie wieder rot.
+  const fristVon = x => direktFrist(x.p, x.eintrag, jetzt);
+  const bestellt = alleBestellt.filter(x => !fristVon(x));
+  if (alleBestellt.length && !bestellt.length && !mit('geliefert').length) {
+    const ab = alleBestellt.map(x => fristVon(x).ab).sort().at(-1);
+    return fristErreicht(ab, jetzt)
+      ? { spalte: 'kunde', art: 'raus', schritt: 'Muster vermutlich beim Kunden', alterTage: null, positionen: alleBestellt }
+      : { spalte: 'lieferant', art: 'bestellt', schritt: `Hersteller schickt Muster direkt – vermutlich ab ${ab.split('-').reverse().join('.')} beim Kunden`, alterTage: null, positionen: alleBestellt };
+  }
   if (bestellt.length) {
     // Bestaetigter Liefertermin: vorher ist der Lieferant dran, danach wir - dieselbe Regel wie
     // das To-do "Liefertermin ueberschritten" und wartetage() im Einkauf. Bis 2026-10-19 stand
@@ -383,6 +399,9 @@ const orderIdsVon = positionen => [...new Set(positionen.map(x => x.z?.orderId).
  */
 const musterSchluesselVon = positionen => positionen.map(x => `${x.z?.orderId}::${x.p?.lineItemId}`);
 
+/** Fehlt an dieser offenen Position noch der Lieferant? Mit der Sperrliste der Bestellung. */
+const nochOhneLieferant = (z, x) => lieferantNochOffen(x.p, x.eintrag, (z.gesperrteMuster || []).includes(x.p.lineItemId));
+
 function ausBestellungen(quellen, k) {
   const todos = [];
   const bestellen = new Map();   // lieferant|art -> Muster, noch nicht beim Lieferanten bestellt
@@ -419,13 +438,19 @@ function ausBestellungen(quellen, k) {
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
+      // Fehlt nur an einzelnen Positionen der Lieferant, laufen die uebrigen weiter (Nachhaken, Rausgeben, Bestellen):
+      // sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
+      const laeuftWeiter = Boolean(a.ampelOhneLieferantGrund) && a.ampelOhneLieferantGrund !== 'rot';
       todos.push({
         id: `blockiert:${z.orderId}`, orderIds: [z.orderId], art: 'blockiert', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
         titel: `Zuerst klären: ${z.orderName}`,
         kontext: [kundeVon(z), ...(a.hinweise || []).slice(0, 2).map(k.klartext)].join(' · '),
         knopf: { text: 'Klären', href: vorgangsLink('einkauf', { auftrag: z.orderId }) },
+        // Dann steht dieses To-do auch nur fuer die Muster ohne Lieferant - die uebrigen Musterfaelle der Bestellung
+        // bleiben im Block "Musterautomatik" (ansichten/heute/probleme.mjs rotMuster).
+        ...(laeuftWeiter ? { laeuftWeiter, musterSchluessel: musterSchluesselVon(offen.filter(x => x.p.istMuster && nochOhneLieferant(z, x)).map(x => ({ ...x, z }))) } : {}),
       });
-      continue;
+      if (!laeuftWeiter) continue;
     }
     const rueckruf = k.rueckrufJeOrder.get(z.orderId);
     if (rueckrufFaellig(rueckruf, k.heute)) {
@@ -447,11 +472,18 @@ function ausBestellungen(quellen, k) {
     for (const x of offen) {
       const status = x.eintrag?.status || null;
       const pos = { ...x, z, seitBestellung };
+      // Steht unter "Zuerst klären". Laeuft fuer die Ware schon eine Anfrage, bleibt die Erinnerung daran zusaetzlich stehen.
+      if (nochOhneLieferant(z, x)) {
+        if (!x.p.istMuster && x.eintrag?.beschaffung?.anfrage) sammle(angefragt, z.orderId, pos);
+        continue;
+      }
       // Kommt nicht mehr: vor allen anderen Schritten, sonst wartet "bestellt" hier ewig.
       if ((z.gesperrteMuster || []).includes(x.p.lineItemId) && (!status || status === 'bestellt')) {
         sammle(gesperrt, z.orderId, pos);
         continue;
       }
+      // Direktmuster mit belegter Bestellmail: nie nachhaken, erst wenn der Kunde es vermisst (Rueckruf).
+      if (direktFrist(x.p, x.eintrag, k.jetzt)) continue;
       if (lieferterminFaellig(x.eintrag, k.heute)) {
         todos.push({ id: `liefertermin:${z.orderId}:${x.p.lineItemId}`, orderIds: [z.orderId], art: 'liefertermin', bereich: 'laden', ton: 'crit', alterTage: tageSeit(x.eintrag.beschaffung.liefertermin, k.jetzt), titel: `Bestätigter Liefertermin überschritten: ${z.orderName}`, kontext: [x.p.titel, beschaffungText(x.eintrag), uebernahmeText(x.eintrag)].filter(Boolean).join(' · '), knopf: { text: 'Nachhaken', href: vorgangsLink('einkauf', { auftrag: z.orderId, af: 'bestellt' }) } });
         continue;
@@ -778,7 +810,7 @@ function ausAufgaben(quellen, { ich, jetzt }) {
   return todos;
 }
 
-/** Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. */
+/** Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. Bereich "technik". */
 function ausFreigaben(quellen, jetzt) {
   // Dieselbe Zuteilung wie der Zaehler "Entscheidungen" (#1804): liegt die Entscheidung bei
   // jemand anderem, ist sie kein "wartet auf deine Entscheidung" - sonst widersprechen sich beide.
@@ -788,7 +820,7 @@ function ausFreigaben(quellen, jetzt) {
     .map(t => {
       const tage = tageSeit(t.updatedAt, jetzt);
       return {
-        id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'buero', ton: t.overdue ? 'crit' : '', alterTage: tage,
+        id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'technik', ton: t.overdue ? 'crit' : '', alterTage: tage,
         titel: `Freigabe: ${t.title}`,
         kontext: [t.status === 'review' ? 'Ergebnis prüfen' : 'wartet auf deine Entscheidung', tage !== null ? `wartet ${seitText(tage)}` : null].filter(Boolean).join(' · '),
         knopf: { text: 'Ansehen & freigeben', aufgabe: t.number },
@@ -986,6 +1018,39 @@ function ausGoogleAntworten(quellen, jetzt) {
   return out;
 }
 
+/** Die Beobachtung laeuft taeglich, setzt aber bei knappem Wochenlimit aus; ab 3 Tagen ist sie ausgefallen. */
+export const WERBUNG_STUMM_TAGE = 3;
+const euroGanz = n => `${Math.round(n).toLocaleString('de-DE')} €`;
+
+/**
+ * Google-Ads-Beobachtung (operations/lib/ads-beobachtung.mjs, w-515). Kommt mit der Shop-Wache
+ * (quellen.shopwache.werbung). Rot: Messung gestoert (dann sind auch alle anderen Zahlen fraglich) oder
+ * eine Kampagne kostet ueber der Grenze ohne einen Kauf. Ein alter Befund bleibt stehen, wenn die
+ * Beobachtung ausfaellt; der Ausfall ist ein eigenes, gelbes To-do. Budgets aendert nur der Inhaber.
+ */
+function ausWerbung(quellen, jetzt) {
+  const d = quellen.shopwache?.werbung;
+  if (!d?.geprueftAm) return [];
+  const tage = tageSeit(d.geprueftAm, jetzt);
+  const basis = { art: 'werbung', bereich: 'website', alterTage: tage, knopf: { text: 'Google Ads öffnen', href: 'https://ads.google.com/' } };
+  const out = [];
+  if (d.messung?.zustand === 'gestoert') {
+    out.push({ ...basis, id: 'werbung-messung', ton: 'crit', titel: 'Werbung: Messung gestört', kontext: `${d.messung.text} · Bis das geklärt ist, keine Budgets nach diesen Zahlen ändern. Claude Bescheid geben.` });
+  }
+  const teuer = d.ohneKauf || [];
+  if (teuer.length) {
+    out.push({
+      ...basis, id: 'werbung-ohne-kauf', ton: 'crit',
+      titel: teuer.length === 1 ? `Werbung ohne Kauf: ${teuer[0].name}` : `Werbung ohne Kauf: ${teuer.length} Kampagnen`,
+      kontext: `${teuer.map(k => `${k.name}: ${euroGanz(k.kosten14)} in 14 Tagen, kein Kauf`).join('; ')} · Budget senken entscheidet der Inhaber.`,
+    });
+  }
+  if (tage !== null && tage >= WERBUNG_STUMM_TAGE) {
+    out.push({ ...basis, id: 'werbung-stumm', ton: 'warn', titel: 'Werbung: tägliche Prüfung meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – sie läuft sonst jeden Morgen. Claude Bescheid geben.`, knopf: undefined });
+  }
+  return out;
+}
+
 /** Die Auslauf-Pruefung laeuft montags; ab 9 Tagen ohne neuen Stand ist sie ausgefallen. */
 export const AUSLAUF_STUMM_TAGE = 9;
 
@@ -1067,7 +1132,9 @@ function ausAuslauf(quellen, jetzt) {
 export const PRODUKTPRUEFUNG_NEU_TAGE = 7;
 /** Reihenfolge = Wichtigkeit: der erste Befund bekommt den Knopf ins Lexikon. */
 const PRODUKTPRUEFUNG_REGELN = [
-  ['preis', 'ohne Preis'], ['bild', 'ohne Bild'], ['rollenbreite', 'ohne Rollenbreite'],
+  ['preis', 'ohne Preis'], ['nicht-im-shop', 'aktiv, aber nicht im Shop sichtbar'], ['paket', 'ohne m² je Paket'],
+  ['bild', 'ohne Bild'], ['farbe-bild', 'Farbe ohne Bild'], ['muster', 'ohne Musterprodukt'], ['rollenbreite', 'ohne Rollenbreite'],
+  ['technik', 'ohne Stärke oder Nutzungsklasse'],
   ['einkauf', 'ohne Lieferant oder Artikelnummer'], ['sku-doppelt', 'doppelte SKU'], ['breite', 'Breite widersprüchlich'],
 ];
 
@@ -1237,6 +1304,13 @@ function ausKiStand(quellen) {
     kontext: `${c.meldung || 'Codex-Kontingent'} · Kein Ausfall am Mac${c.art === 'nicht-lesbar'
       ? ': Codex lief zuletzt nicht oder schreibt sein Protokoll anders. Claude-Routinen laufen weiter.'
       : ': Codex-Automationen laufen bis zum Reset leer, Claude-Routinen laufen weiter.'}` });
+  // Befund eines Dienstes (dienst-status.mjs --befund, 23.12.2026): der Dienst laeuft, hat aber etwas gefunden
+  // (Weiterleitung fehlt, Bezugspreis zu hoch). Gelb statt "Mac-Dienst gestört". Eigene `art`, die buendleStoerungen
+  // nicht zusammenfasst: es ist keine Stoerung, und der Text steht sonst nirgends.
+  for (const b of routinen.filter(x => x.ok !== false && x.befund === true && x.hinweis)) {
+    aus.push({ id: `befund-${b.id}`, art: 'befund', bereich: 'website', ton: 'warn', alterTage: null,
+      titel: `${b.titel}: Befund`, kontext: `${b.hinweis} · Der Dienst läuft; das Gefundene muss jemand ansehen.` });
+  }
   return aus;
 }
 
@@ -1390,6 +1464,7 @@ function alleTodos(quellen, opt) {
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
+    ...ausWerbung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),
@@ -1406,10 +1481,10 @@ function alleTodos(quellen, opt) {
 
 function fuerSicht(todos, sicht, alle) {
   const meins = t => alle || t.fuerMich !== false;
-  if (['laden', 'website', 'buero'].includes(sicht)) return todos.filter(t => t.bereich === sicht && meins(t));
+  if (BEREICHE.includes(sicht)) return todos.filter(t => t.bereich === sicht && meins(t));
   if (sicht === 'alles') return todos.filter(meins);
-  // Inhaber: Freigaben, alles Rote - egal bei wem es liegt - und die eigenen faelligen Aufgaben.
-  return todos.filter(t => t.bereich === 'buero' || t.ton === 'crit' || t.meine);
+  // Inhaber: Freigaben, Buero, alles Rote - egal bei wem es liegt - und die eigenen faelligen Aufgaben.
+  return todos.filter(t => t.bereich === 'buero' || t.bereich === 'technik' || t.ton === 'crit' || t.meine);
 }
 
 /**
@@ -1429,7 +1504,7 @@ function fuerSicht(todos, sicht, alle) {
  *   shopwache      /api/shopwache/status, nur beim Inhaber gefuellt (mit `auslauf`, `routinen`)
  *   ausschreibungen /api/ausschreibungen/liste, nur beim Inhaber gefuellt
  * @param {object} opt
- *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'alles'
+ *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'technik' | 'alles'
  *   ich            Kuerzel des angemeldeten Benutzers
  *   alle           true: nicht auf die eigene Zustaendigkeit einschraenken (Inhaber schaut in Laden/Website)
  *   lieferantName  id -> Anzeigename (aus den Stammdaten), klartext: Hinweis -> lesbarer Satz
@@ -1442,7 +1517,7 @@ export function leiteTodosAb(quellen = {}, opt = {}) {
 /** Zahlen fuer die Sicht-Chips des Inhabers: was liegt im Laden, was bei der Website, alles - bei wem auch immer. */
 export function zaehleTodos(quellen = {}, opt = {}) {
   const todos = alleTodos(quellen, opt);
-  return Object.fromEntries(['laden', 'website', 'buero', 'alles'].map(s => [s, fuerSicht(todos, s, true).length]));
+  return Object.fromEntries([...BEREICHE, 'alles'].map(s => [s, fuerSicht(todos, s, true).length]));
 }
 
 /**

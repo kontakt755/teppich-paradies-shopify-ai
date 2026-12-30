@@ -64,12 +64,15 @@
         url.searchParams.set('handle', data.handle);
         if (selection) url.searchParams.set('variante', selection);
         else url.searchParams.delete('variante');
-        if (width) url.searchParams.set('breite', width + ' cm');
-        else url.searchParams.delete('breite');
-        if (length) url.searchParams.set('laenge_cm', length);
-        else url.searchParams.delete('laenge_cm');
-        if (cutting) url.searchParams.set('zuschnitt', cutting);
-        else url.searchParams.delete('zuschnitt');
+        // "auswahl": Masse setzt der Rollware-Rechner selbst, nur gueltige (assets/tp-rollware-rechner.js).
+        if (link.getAttribute('data-tp-produktberatung') !== 'auswahl') {
+          if (width) url.searchParams.set('breite', width + ' cm');
+          else url.searchParams.delete('breite');
+          if (length) url.searchParams.set('laenge_cm', length);
+          else url.searchParams.delete('laenge_cm');
+          if (cutting) url.searchParams.set('zuschnitt', cutting);
+          else url.searchParams.delete('zuschnitt');
+        }
       }
       link.href = url.toString();
     } catch (_) {}

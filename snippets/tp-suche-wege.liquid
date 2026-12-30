@@ -104,6 +104,8 @@
       endunless
       assign tp_sw_laeufer_url = tp_sw_laeufer_url | append: tp_sw_param | append: '=' | append: tp_sw_w1 | append: '&' | append: tp_sw_param | append: '=' | append: tp_sw_w2
     endfor
+    # Nur Laeufer, die in einem dieser Masse lieferbar sind (wie tp-suche-masse)
+    assign tp_sw_laeufer_url = tp_sw_laeufer_url | append: '&filter.v.availability=1'
   else
     assign tp_sw_laeufer = false
   endif

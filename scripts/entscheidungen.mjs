@@ -21,7 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { fragenPfad, leseFragen, leseAlleFragen, istZurueckgezogen, frageAnlegen, frageBeantworten, frageZurueckziehen, frageBerichtigen, entscheidungMerken, offeneFragen, sucheEntscheidungen, trefferAnteil, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
+import { fragenPfad, leseFragen, leseAlleFragen, istZurueckgezogen, frageAnlegen, frageBeantworten, frageZurueckziehen, frageBerichtigen, entscheidungMerken, offeneFragen, moeglicherweiseAbgeschnitten, sucheEntscheidungen, trefferAnteil, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { auswerten } from '../.claude/hooks/antworten-merken.mjs';
 import { alle as auftragsstaende, ordner as standOrdner } from './auftragsstand.mjs';
 
@@ -73,6 +73,13 @@ export function zeile(f) {
   return `ENTSCHIEDEN ${tag(f.antwort.am)} (${einzeilig(f.antwort.von)})  ${kopf}\n    -> ${einzeilig([f.antwort.label, f.antwort.freitext].filter(Boolean).join(' – '))}${f.quelle === 'klick' ? '  [Klick in einem Chat, gilt nur für denselben Fall]' : ''}`;
 }
 
+/** Nur Auskunft, die Daten bleiben unveraendert. */
+function laengenHinweis(f) {
+  if (f.gekuerzt?.length) return `gekürzt (${f.gekuerzt.join(', ')})`;
+  const felder = moeglicherweiseAbgeschnitten(f);
+  return felder.length ? `möglicherweise abgeschnitten (${felder.join(', ')})` : null;
+}
+
 export function main(argv = process.argv.slice(2), { datei = fragenPfad(), aus = console.log, staende = laufendeAuftraege, jetzt = new Date() } = {}) {
   const [befehl, ...args] = argv;
   if (befehl === 'suchen') {
@@ -86,8 +93,8 @@ export function main(argv = process.argv.slice(2), { datei = fragenPfad(), aus =
   } else if (befehl === 'offen') {
     const { werte } = optionen(args, ['json']);
     const offen = offeneFragen(leseFragen(datei)).sort((a, b) => String(a.gestellt).localeCompare(String(b.gestellt)));
-    if (werte.json) aus(JSON.stringify(offen, null, 2));
-    else aus(offen.length ? offen.map(zeile).join('\n') : 'Keine offene Entscheidung.');
+    if (werte.json) aus(JSON.stringify(offen.map(f => { const hinweis = laengenHinweis(f); return hinweis ? { ...f, hinweis } : f; }), null, 2));
+    else aus(offen.length ? offen.map(f => { const hinweis = laengenHinweis(f); return `${zeile(f)}${hinweis ? `\n    Hinweis: ${hinweis}` : ''}`; }).join('\n') : 'Keine offene Entscheidung.');
   } else if (befehl === 'merken') {
     const { werte } = optionen(args, ['thema', 'entscheidung', 'von', 'frage']);
     aus(`${entscheidungMerken(datei, werte, { jetzt }).id} gemerkt`);

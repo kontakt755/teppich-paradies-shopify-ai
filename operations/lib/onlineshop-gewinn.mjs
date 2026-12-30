@@ -16,6 +16,7 @@
  * alles mit erfundenen Daten pruefbar bleibt. Keine Werte im Repository.
  */
 
+import { EINKAUF_UNSICHER, einkaufUnsicherAus } from './bestell-ampel.mjs';
 import { fertigpreis } from './bestellwarnung.mjs';
 
 /**
@@ -121,6 +122,8 @@ export function kostenAusBeleg(eintrag, tarife = {}) {
     // Flaeche laut Beleg fuer die Verschnitt-Zeile je Monat; null, wenn der Beleg keine nennt.
     flaeche: qmV > 0 && qmB > 0 ? { verkauft: r2(qmV), berechnet: r2(qmB) } : null,
     kostenGeschaetzt: ungenau.size > 0,
+    // Stand je Kostenart fuer das Kostenblatt (kostenblatt.mjs): tatsaechlich nur, wenn jede Zeile der Art belegt ist.
+    staende: Object.fromEntries(Object.keys(teile).map(art => [art, eintrag.kosten.some(k => k.art === art && !BELEGT.has(k.klasse)) || !eintrag.kosten.some(k => k.art === art) ? 'geschätzt' : 'tatsächlich'])),
     guete: BELEGT.has(eintrag.klasse) ? 'belegt' : 'geschaetzt',
     hinweise: [
       ...(eintrag.klasse === 'A' ? ['Einkauf aus einem Beleg abgeleitet.'] : []),
@@ -155,6 +158,9 @@ function kostenAusSchaetzung(w, titelVon) {
     kettel: r2(summe(posten.filter(x => x.art === 'kettel').map(x => x.betrag))),
     zuschlag: r2(summe(posten.filter(x => x.art === 'weg' && x.vomLieferanten).map(x => x.betrag))),
     weg: r2(summe(posten.filter(x => x.art === 'weg' && !x.vomLieferanten).map(x => x.betrag))),
+    // Ware soll direkt zum Kunden, der Lieferant faehrt laut Stammdaten aber nur im Nahbereich: Der Weg ueber unser
+    // Lager ist dann nur angenommen (Bestell-Ampel, bestell-ampel.mjs).
+    umweg: d.positionen.length > 0 && d.positionen.every(p => p.ziel === 'kunde' && !p.vermerkt),
     hinweise: [
       ...(verschnitt ? [`Annahme: Lieferant berechnet die volle Rollenbreite (Verschnitt ${verschnitt.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € im Einkauf), wie in den bisherigen Rechnungen.`] : []),
       ...(d.eigeneZustellung ? ['Fahrt im eigenen Liefergebiet nicht eingerechnet.'] : []),
@@ -208,6 +214,8 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
         hinweise.push(`Annahme: Lieferweg nicht vermerkt, gerechnet mit dem üblichen Weg (${wege}).`);
       }
       if (w?.details?.positionen?.some(p => p.zeile?.sicherheit === 'abgeleitet')) hinweise.push('Einkauf aus der abgeleiteten EK-Liste.');
+      const unsicher = einkaufUnsicherAus(w?.details?.positionen ?? []);
+      if (unsicher && unsicher !== 'abgeleitet') hinweise.push(`${EINKAUF_UNSICHER[unsicher]}.`);
       // Fertiger Teppich: Kante im Preis, kein Kettler; Mindestflaeche und Lieferpauschale des Herstellers.
       const fertige = (w?.details?.positionen ?? []).filter(p => p.fertig);
       if (fertige.length) {
@@ -254,6 +262,10 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
   return {
     ...zeile, ware: kosten.ware, verschnitt: kosten.verschnitt ?? 0, kettel: kosten.kettel, zuschlag: kosten.zuschlag, weg: kosten.weg,
     kostenGeschaetzt: guete !== 'belegt' || Boolean(ausBeleg?.kostenGeschaetzt),
+    // Kosten, die nur aus einer Annahme stammen (volle Rollenbreite, Weg ueber unser Lager); aus Belegen nie.
+    staende: ausBeleg?.staende ?? null,
+    einkaufUnsicher: ausBeleg ? null : einkaufUnsicherAus(w?.details?.positionen ?? []),
+    ausAnnahme: ausBeleg ? 0 : r2((kosten.verschnitt ?? 0) + (kosten.umweg ? kosten.weg : 0)),
     gebuehr: gebuehrBetrag, gebuehrGuete, rohertrag, quote: e.netto > 0 ? rohertrag / e.netto : null,
   };
 }

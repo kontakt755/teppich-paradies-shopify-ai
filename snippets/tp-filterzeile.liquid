@@ -1,0 +1,20 @@
+{%- comment -%}
+  Handy-Filterzeile (Issue 2999), aufgerufen aus blocks/filters.liquid:
+  teil 'knopf'  = Text des Filterknopfs. Die Sortierung steckt nur in diesem Fenster,
+                  der Knopf hiess aber "Filtern". Die Suche bleibt bei "Filtern".
+  teil 'anzahl' = Artikelzahl rechts in der Zeile, nur auf Kategorieseiten.
+  Eigenes Snippet, damit der Kern-Block unter der Grenze von LiquidComplexity bleibt.
+
+  @param {string} teil - 'knopf' oder 'anzahl'
+  @param {boolean} [sortierung] - Sortierung ist im Block eingeschaltet
+  @param {number} [anzahl] - Artikel in der Kategorie
+{%- endcomment -%}
+{%- if teil == 'anzahl' -%}
+  {%- if request.page_type == 'collection' -%}
+    <span class="tp-filterzeile-anzahl" role="status">{{ 'content.item_count' | t: count: anzahl }}</span>
+  {%- endif -%}
+{%- elsif request.page_type == 'collection' and sortierung -%}
+  Filtern und sortieren
+{%- else -%}
+  {{- 'actions.show_filters' | t -}}
+{%- endif -%}

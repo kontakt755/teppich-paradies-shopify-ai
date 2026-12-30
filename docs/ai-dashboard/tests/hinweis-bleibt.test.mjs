@@ -163,6 +163,7 @@ test('Vorlesen, Platz unter dem Hinweis, Sitzungsende: Anschluss in Seite und St
   assert.match(lies('../app.css'), /body:has\(\.toast\.err\) #main::after \{[^}]*height: var\(--hinweis-h, 0px\)/);
   assert.match(lies('../app.css'), /body\.nav-offen \.toast\.err, body:has\(#dialogRoot [^{]*\.toast\.err \{ display: none; \}/, 'nie ueber Dialog oder Menue');
   assert.match(lies('../app.css'), /\.toast\.err:has\(~ \.toast\.err\) \{ display: none; \}/, 'nur der neueste ist zu sehen');
-  assert.match(lies('../stile/post.css'), /\.post-raster \{[^}]*height: calc\(100vh - 130px - var\(--hinweis-h, 0px\)\)/);
+  assert.match(lies('../stile/post.css'), /\.page:has\(> \.post-raster\) \{[^}]*height: calc\(100vh - var\(--post-oben, 0px\) - var\(--hinweis-h, 0px\)\)/);
+  assert.match(lies('../stile/post.css'), /#main:has\(> \.post-raster\)::after \{ display: none; \}/, 'nicht doppelt abziehen');
   assert.match(lies('../ereignisse.mjs'), /'tp-sitzung-beendet', \(\) => stehendeHinweise\(\)\(\)/);
 });

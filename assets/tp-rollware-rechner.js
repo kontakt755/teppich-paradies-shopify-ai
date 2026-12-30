@@ -224,6 +224,7 @@ window.tpRwcInit = function (tpRcCfg) {
   // zweites Mal bestellt werden darf (siehe liegtSchonImKorb).
   var doppeltFreigabe = '';
   var messRaum = root.querySelector('[data-mess-raum]');
+  var messLaenge = root.querySelector('[data-mess-laenge]');
   var cartLink = root.querySelector('[data-cart-link]');
   var musterLink = root.querySelector('[data-muster-link]');
   // K7: Farbname (alle Optionen ausser der Breite) in die Musterbeschriftung.
@@ -301,11 +302,12 @@ window.tpRwcInit = function (tpRcCfg) {
     return fetch('/cart.js', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (korb) {
-        return !!(korb && korb.items && korb.items.some(function (it) {
+        if (!korb) return null;
+        return !!(korb.items && korb.items.some(function (it) {
           return massSignatur(it.variant_id, it.properties) === sig;
         }));
       })
-      .catch(function () { return false; });
+      .catch(function () { return null; }); // nicht lesbar
   }
 
   // Welches Pflichtfeld fehlt? Reihenfolge wie im Formular, damit der Fokus
@@ -950,6 +952,18 @@ window.tpRwcInit = function (tpRcCfg) {
     var res = { items: [], sum: 0, lines: [], rows: [], leisteInvalid: false, leisteInvalidField: null, holzInvalid: false, holzInvalidField: null };
     var allowed = extrasAllowed();
     var geteilt = !!bahnenAktiv();
+    // Raummass aus der Raumhilfe (tp-raummass.js setzt es bei "Uebernehmen"
+    // samt dem uebernommenen Stueck): Umfang in cm fuer die Leisten-Vorschlaege.
+    // Gilt nur, solange genau dieses Stueck im Rechner steht; sonst 0 =
+    // unbekannt. Zwei Stuecke in zwei Warenkorbzeilen (Vermerk) werden nie
+    // vorbelegt - sonst kaeme die Leiste fuer den Raum doppelt.
+    var attr = function (n) { return root && root.getAttribute ? root.getAttribute(n) || '' : ''; };
+    var raumB = parseInt(attr('data-raum-b'), 10);
+    var raumL = parseInt(attr('data-raum-l'), 10);
+    var bahnenInfo = bahnenAktiv();
+    var zweiZeilen = !!(bahnenInfo && bahnenInfo.text);
+    var raumCm = raumB > 0 && raumL > 0 && !zweiZeilen && attr('data-raum-stueck') === artMode() + ':' + w + ':' + len
+      ? 2 * (raumB + raumL) : 0;
     if (leisteBox) {
       // Preisstufe aus dem Materialwert des gewaehlten Teppichbodens (siehe
       // leisteMaterial). Teurer als die hoechste Stufe: keine Leiste.
@@ -980,9 +994,13 @@ window.tpRwcInit = function (tpRcCfg) {
       var raumHinweis = leisteBox.querySelector('[data-leiste-raumhinweis]');
       if (meterLabel) meterLabel.textContent = meterLabel.getAttribute(geteilt ? 'data-label-raum' : 'data-label-stueck');
       if (raumHinweis) raumHinweis.hidden = !geteilt;
-      // Vorschlag: Umfang des Stuecks, aufgerundet. Eigene Eingabe gewinnt.
-      if (meterIn && !meterIn.getAttribute('data-touched') && w > 0 && len > 0) {
-        meterIn.value = geteilt ? '' : Math.ceil((2 * (w + len)) / 100);
+      // Vorschlag: Umfang des Raums aus der Raumhilfe (die Leiste laeuft an
+      // der Wand), sonst als Schaetzung der Umfang des Stuecks, aufgerundet.
+      // Eigene Eingabe gewinnt.
+      var nachRaum = raumCm > 0;
+      var vorbelegt = meterIn && !meterIn.getAttribute('data-touched');
+      if (vorbelegt && w > 0 && len > 0) {
+        meterIn.value = nachRaum ? Math.ceil(raumCm / 100 - 1e-9) : geteilt ? '' : Math.ceil((2 * (w + len)) / 100);
       }
       // Eingabe mit Komma oder Punkt. Gefertigt wird in ganzen Streifen quer
       // ueber die Rolle (leisteStreifen), berechnet in vollen Metern.
@@ -1003,8 +1021,8 @@ window.tpRwcInit = function (tpRcCfg) {
       var lUmfangEl = leisteBox.querySelector('[data-leiste-umfang]');
       // Ohne gewaehlte Hoehe die erste - nie die einer anderen als der gewaehlten.
       var lPreisV = lv || (showL && !(sel && sel.value) ? leisteVariante(leisteHoehe(leisteVarianten[0]), stufe) : null);
-      var lUmfang = w > 0 && len > 0 ? Math.ceil((2 * (w + len)) / 100 - 1e-9) : 0;
-      var lMeterVorschlag = an ? m : geteilt ? 0 : leisteStreifen(lUmfang, mat.rolleCm).meter;
+      var lUmfang = !(w > 0 && len > 0) ? 0 : nachRaum ? Math.ceil(raumCm / 100 - 1e-9) : Math.ceil((2 * (w + len)) / 100 - 1e-9);
+      var lMeterVorschlag = an ? m : geteilt && !nachRaum ? 0 : leisteStreifen(lUmfang, mat.rolleCm).meter;
       if (lPreisEl && lPreisV) {
         // Paket C: nicht angehakt steht der Betrag als Aufpreis ("+ ..."),
         // damit er nicht wie ein Teil der Summe darunter liest. Nur Anzeige.
@@ -1017,8 +1035,10 @@ window.tpRwcInit = function (tpRcCfg) {
       if (lUmfangEl && !lPreisV) {
         lUmfangEl.textContent = showL ? 'Diese Höhe ist gerade nicht lieferbar' : '';
       } else if (lUmfangEl) {
+        // Ohne Raummass ist der Vorschlag nur eine Schaetzung aus dem Stueck.
         lUmfangEl.textContent = lMeterVorschlag > 0
-          ? (an || lMeterVorschlag === lUmfang ? '' : 'Umfang ' + lUmfang + ' m · ') + lMeterVorschlag + ' m × ' + fmt(parseFloat(lPreisV.price) / 100) + ' €'
+          ? (an ? '' : nachRaum ? 'Ihr Raum: Umfang ' + fmtMeter(raumCm) + ' · '
+            : 'Schätzung (Umfang Ihres Stücks ' + lUmfang + ' m) · ') + lMeterVorschlag + ' m × ' + fmt(parseFloat(lPreisV.price) / 100) + ' €'
           : 'Preis je laufendem Meter';
       }
       if (an && lv && m > 0) {
@@ -1041,7 +1061,10 @@ window.tpRwcInit = function (tpRcCfg) {
             ? (m !== eingabe ? fmtMeter(eingabe * 100) + ' werden als ' : '') + lz.streifen + ' Streifen à ' +
               fmtMeter(lz.rolleM * 100) + ' = ' + m + ' m gefertigt und berechnet – wir schneiden quer über die ganze Rolle. '
             : (m !== eingabe ? fmtMeter(eingabe * 100) + ' werden als ' + m + ' volle Meter berechnet. ' : '');
-          lHint.textContent = lText + fmt(lPreis) + ' € je Meter inklusive Material, Farbe wie Ihr Teppichboden.';
+          var lBasis = !vorbelegt ? ''
+            : nachRaum ? 'Vorschlag nach Ihrem Raum (Umfang ' + fmtMeter(raumCm) + '). '
+            : 'Vorschlag geschätzt aus dem Umfang Ihres Stücks – die Leiste läuft an der Wand, tragen Sie am besten Ihren Raumumfang ein. ';
+          lHint.textContent = lBasis + lText + fmt(lPreis) + ' € je Meter inklusive Material, Farbe wie Ihr Teppichboden.';
         }
       } else if (lHint) {
         lHint.textContent = !an ? ''
@@ -1090,10 +1113,13 @@ window.tpRwcInit = function (tpRcCfg) {
       var holzAn = showHolz && holzBox.querySelector('[data-holz-an]').checked;
       holzBox.querySelector('[data-holz-felder]').hidden = !holzAn;
       var holzInput = holzBox.querySelector('[data-holz-meter]');
-      if (holzInput && !holzInput.getAttribute('data-touched') && w > 0 && len > 0) {
+      var holzRaumCm = raumCm;
+      var holzVorbelegt = holzInput && !holzInput.getAttribute('data-touched');
+      if (holzVorbelegt && w > 0 && len > 0) {
         // Holzleisten werden in Leisten berechnet: der echte Umfang darf
-        // vorher nicht auf volle Meter aufgerundet werden.
-        holzInput.value = String((2 * (w + len)) / 100).replace('.', ',');
+        // vorher nicht auf volle Meter aufgerundet werden. Raum vor Stueck.
+        // Zwei Stuecke in zwei Zeilen: nicht vorbelegen (wie die gekettelte Leiste).
+        holzInput.value = zweiZeilen ? '' : String((holzRaumCm > 0 ? holzRaumCm : 2 * (w + len)) / 100).replace('.', ',');
       }
       var holzText = String((holzInput && holzInput.value) || '').trim();
       var holzMeter = /^\d+([,.]\d+)?$/.test(holzText) ? Number(holzText.replace(',', '.')) : 0;
@@ -1110,7 +1136,8 @@ window.tpRwcInit = function (tpRcCfg) {
       var holzPreis = holzBox.querySelector('[data-holz-preis]');
       if (holzPreis && showHolz) holzPreis.textContent = holzOk ? fmt(holzStangen * holzV.price / 100) + ' €' : 'ab ' + fmt(Math.min.apply(null, holzVarianten.map(function (v) { return v.price; })) / 100) + ' € / Leiste';
       var holzErgebnis = holzBox.querySelector('[data-holz-ergebnis]');
-      if (holzErgebnis) holzErgebnis.textContent = holzOk ? holzStangen + (holzStangen === 1 ? ' Leiste' : ' Leisten') + ' à ' + fmt(holzLaenge) + ' m = ' + fmt(holzStangen * holzLaenge) + ' m' : (holzAn ? 'Bitte Länge und Farbe wählen.' : '');
+      if (holzErgebnis) holzErgebnis.textContent = holzOk ? holzStangen + (holzStangen === 1 ? ' Leiste' : ' Leisten') + ' à ' + fmt(holzLaenge) + ' m = ' + fmt(holzStangen * holzLaenge) + ' m' +
+        (!holzVorbelegt ? '' : holzRaumCm > 0 ? ' · nach Ihrem Raumumfang' : ' · geschätzt aus dem Umfang Ihres Stücks') : (holzAn ? 'Bitte Länge und Farbe wählen.' : '');
       if (holzOk) {
         res.items.push({ id: holzV.id, quantity: holzStangen, properties: { 'Zu Bodenbelag': data.product_title } });
         res.sum += holzStangen * holzV.price / 100;
@@ -1308,6 +1335,7 @@ window.tpRwcInit = function (tpRcCfg) {
     // Die Zugabe greift nur im Raummass - bei Meterware bekommt der Kunde die
     // volle Rollenbreite, ein Zugabe-Satz waere dort schlicht falsch.
     if (messRaum) messRaum.hidden = !raum;
+    if (messLaenge) messLaenge.hidden = raum;
     var wErr = raum ? ART.pruefeBreite(w, WUNSCH_MIN_CM, maxRaumBreite()) : '';
     // Nicht lesbare Breite ("abc", "2,5,0", "-250"): ohne diese Pruefung
     // bliebe sie still "leer", ohne Meldung. Dieselbe Meldung wie bei der
@@ -1315,6 +1343,12 @@ window.tpRwcInit = function (tpRcCfg) {
     var wFehler = (raum && wunschInput) ? ART.parseMass(wunschInput.value, einheitAktiv).fehler : '';
     var wBad = wFehler === 'ungueltig' || wFehler === 'negativ';
     if (wBad) wErr = errComma ? errComma.textContent : 'Bitte nur eine Zahl eingeben – zum Beispiel 250 (cm) oder 2,50 m.';
+    // "3,60" ohne Einheit ist 4 cm: derselbe Meter-Hinweis wie bei der Laenge,
+    // aber nur, wenn die Zahl in Metern eine moegliche Breite waere (nicht "49 m").
+    var wAlsM = raum && wunschInput && !wBad && einheitAktiv !== 'm' && wErr && wErr !== 'leer' && w < WUNSCH_MIN_CM
+      ? ART.parseMass(wunschInput.value, 'm').cm : 0;
+    var wMeter = wAlsM >= WUNSCH_MIN_CM && wAlsM <= maxRaumBreite() ? ART.meterHinweis(wunschInput.value, WUNSCH_MIN_CM) : '';
+    if (wMeter) wErr += ' ' + wMeter;
     if (raum && !wBad && wErr && wErr !== 'leer') {
       var tausch = ART.tauschHinweis(w, ART.parseMass(lengthInput.value, einheitAktiv).cm, WUNSCH_MIN_CM, maxRaumBreite(), 100, MAX_LENGTH_CM);
       if (tausch) wErr = 'Breiter als ' + maxRaumBreite() + ' cm geht nicht aus einem Stück. ' + tausch;
@@ -1454,7 +1488,8 @@ window.tpRwcInit = function (tpRcCfg) {
       if (formulaRound) {
         var isRounded = !target.quote_only && !target.rest_raum && !cmExact && qty > area + 0.0001;
         if (isRounded) {
-          formulaRound.textContent = 'Rollenware wird in vollen m² zugeschnitten und berechnet – aufgerundet auf ' + qty + ' m².';
+          // Zugeschnitten wird das eingegebene Mass, nur die Abrechnung geht auf volle m².
+          formulaRound.textContent = 'Berechnet wird in vollen m² – aufgerundet auf ' + qty + ' m². Zugeschnitten wird Ihr Maß ' + w + ' × ' + len + ' cm.';
         }
         formulaRound.hidden = !isRounded;
       }
@@ -1678,6 +1713,7 @@ window.tpRwcInit = function (tpRcCfg) {
     draw(w, len >= 100 ? len : 0);
   });
 
+  var farbTimer;
   document.addEventListener('change', function (e) {
     var form = e.target.closest && e.target.closest('form[action*="/cart/add"]');
     if (form) setTimeout(calculate, 100);
@@ -1687,7 +1723,8 @@ window.tpRwcInit = function (tpRcCfg) {
     // vorherigen Variante stehen - inklusive deren Preis.
     var swatch = e.target;
     if (swatch && swatch.name && swatch.name.indexOf('color-swatch') === 0) {
-      setTimeout(calculate, 120);
+      clearTimeout(farbTimer);
+      farbTimer = setTimeout(calculate, 120);
     }
   });
 
@@ -1711,10 +1748,25 @@ window.tpRwcInit = function (tpRcCfg) {
 
   // #3: Die Verlegeanfrage nimmt die schon eingegebenen Masse mit - die
   // Kontaktseite liest breite und laenge_cm (assets/tp-sample-request.js).
-  // Dasselbe fuer den Angebotskasten (ab 25 m2).
+  // Dasselbe fuer den Angebotskasten (ab 25 m2). Gleiche Ausloeser wie
+  // assets/tp-produktberatung.js (Farbe), auch "In neuem Tab oeffnen".
   [root.querySelector('[data-rwc-verlegung]'), angebotBox].forEach(function (link) {
-    if (link) link.addEventListener('click', function () {
+    if (link) ['click', 'auxclick', 'contextmenu'].forEach(function (ausloeser) { link.addEventListener(ausloeser, function () {
       var ziel = new URL(link.getAttribute('href'), window.location.origin);
+      // Masse eines frueheren Klicks zuerst weg, sonst gingen sie mit einer neuen Farbe mit.
+      ziel.searchParams.delete('breite');
+      ziel.searchParams.delete('laenge_cm');
+      ziel.searchParams.delete('raum');
+      // Gemessener Raum aus der Raumhilfe (vom Boden-Finder vorbelegt): der
+      // Verleger braucht ihn auch, wenn noch kein Bestellmass uebernommen ist.
+      if (link !== angebotBox) {
+        var raumSeiten = ['breite', 'laenge'].map(function (seite) {
+          var feld = root.querySelector('[data-rm-' + seite + ']');
+          var mass = feld && window.TPRaummass ? window.TPRaummass.leseCm(feld.value) : { fehler: true };
+          return !mass.fehler && mass.cm > 0 ? mass.cm : 0;
+        });
+        if (raumSeiten[0] && raumSeiten[1]) ziel.searchParams.set('raum', raumSeiten.join(' × ') + ' cm');
+      }
       // Nur gueltige Masse - fehlendesFeld() prueft Breite und Laenge wie der Kaufknopf.
       // Ausnahme: laenger als erlaubt - genau dann zeigt der Angebotskasten sich (B3).
       var fehlt = fehlendesFeld();
@@ -1729,13 +1781,32 @@ window.tpRwcInit = function (tpRcCfg) {
         ziel.searchParams.set('laenge_cm', String(getEffectiveLengthCm()));
       }
       link.href = ziel.pathname + ziel.search;
-    });
+    }); });
   });
 
   cta.addEventListener('click', function () {
     // Gesperrt ist der Knopf nur waehrend eines laufenden Warenkorb-Aufrufs
     // und 3 s danach ("... m² hinzugefuegt").
     if (inFlight || cta.tpGesperrt) return;
+
+    // Farbwechsel rechnet erst nach 120 ms nach (oben): Wer vorher tippt, bekaeme die
+    // alte Farbe (Issue 3617). Nur bei anderer Variante, calculate() loescht doppeltFreigabe.
+    if (findVariant(selectedWidth()) !== target) {
+      var artUndBreite = artMode() + selectedWidth();
+      calculate();
+      // Die neue Farbe gibt es so nicht, der Rechner hat umgestellt: erst zeigen, nicht kaufen.
+      if (artMode() + selectedWidth() !== artUndBreite) {
+        clearTimeout(farbTimer); // das geplante Nachrechnen leerte den Hinweis sofort wieder
+        if (ctaHint) {
+          ctaHint.textContent = 'Ihre Angaben haben sich geändert. Bitte prüfen und noch einmal auf „In den Warenkorb“ tippen.';
+          ctaHint.hidden = false;
+        }
+        // Kam der Klick ueber die Kaufleiste, steht der Hinweis sonst ausserhalb des Bildschirms.
+        var knopfLage = cta.getBoundingClientRect();
+        if (knopfLage.top < 0 || knopfLage.bottom > window.innerHeight) cta.scrollIntoView({ block: 'center' });
+        return;
+      }
+    }
 
     // Vor der Feldpruefung: bei einer Farbe nur als ganze Rolle sind die
     // Felder ausgeblendet, der Klick kommt dann aus der Kaufleiste.
@@ -1920,8 +1991,9 @@ window.tpRwcInit = function (tpRcCfg) {
     // Erster Klick auf ein Mass, das schon im Warenkorb liegt: nicht
     // hinzufuegen, sondern fragen. Erst der zweite Klick bestellt ein
     // weiteres Stueck (doppeltFreigabe, zurueckgesetzt in calculate).
+    // Ist ein Versuch noch ungeklaert, sieht senden() selbst nach (assets/tp-einlegen.js).
     var massSig = massSignatur(target.id, properties);
-    if (doppeltFreigabe !== massSig) {
+    if (doppeltFreigabe !== massSig && !(typeof TPEinlegen === 'function' && TPEinlegen.ungeklaert(payload))) {
       inFlight = true;
       sperren(true);
       cta.textContent = 'Wird hinzugefügt …';
@@ -1939,7 +2011,7 @@ window.tpRwcInit = function (tpRcCfg) {
           }
           return;
         }
-        if (!schon) { senden(); return; }
+        if (!schon) { senden(schon === false ? 0 : undefined); return; }
         calculate();
         doppeltFreigabe = massSig;
         if (ctaHint) {
@@ -1972,17 +2044,23 @@ window.tpRwcInit = function (tpRcCfg) {
       return [artMode(), selectedWidth(), getEffectiveLengthCm(), aktuell && aktuell.id].concat(felder).join('|');
     }
 
-    function senden() {
+    // vorher: Menge dieses Masses im Warenkorb, falls bekannt
+    function senden(vorher) {
     inFlight = true;
     sperren(true);
     cta.textContent = 'Wird hinzugefügt …';
     cartLink.hidden = true;
 
-    fetch('/cart/add.js', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
+    var legen = function (signal) {
+      return fetch('/cart/add.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: signal
+      });
+    };
+    // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+    (typeof TPEinlegen === 'function' ? TPEinlegen(payload, legen, vorher) : legen())
       .then(function (r) {
         // Shopify nennt bei 422 den Grund (z. B. Mengengrenze je Bestellung);
         // ohne ihn sah der Kunde nur "erneut versuchen" und kam nie weiter.
@@ -2079,7 +2157,8 @@ window.tpRwcInit = function (tpRcCfg) {
           ctaHint.textContent = grund + (tel ? ' Wir helfen gern telefonisch: ' + tel + '.' : ' Schreiben Sie uns gern über das Kontaktformular.');
           ctaHint.hidden = false;
         }
-        cta.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
+        cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
+        if (err && err.knopf) cartLink.hidden = false;
         cta.classList.add('is-error');
         zeigeGrund();
         setTimeout(function () {
@@ -2140,4 +2219,7 @@ window.tpRwcInit = function (tpRcCfg) {
       if (!inFlight && !cta.tpGesperrt) calculate();
     }, 0);
   });
+  // Zurueck/Vor innerhalb der Seite: Der erreichte Eintrag kann aeltere Eingaben tragen
+  // (Kopie des Warenkorb-Fensters, assets/cart-drawer.js). Es gilt, was sichtbar ist.
+  window.addEventListener('popstate', merkeEingaben);
 };

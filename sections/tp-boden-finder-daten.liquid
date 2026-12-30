@@ -19,7 +19,8 @@
     zeigt sie die passende Farbe (snippets/tp-suchfarbe-variante.liquid).
 
   Den ca.-Preis fuer ein Raummass rechnet assets/tp-boden-finder.js mit den
-  Funktionen des Rollenware-Rechners (assets/tp-rollware-art.js) bzw. bei
+  Funktionen des Rollenware-Rechners (assets/tp-rollware-art.js) und der
+  Raumhilfe samt Zugabe (assets/tp-raummass.js) bzw. bei
   Paketware mit den Regeln des Paketrechners aus genau diesen Preisen.
 
   Paketware (Klick-, Klebevinyl): Der Variantenpreis ist der Paketpreis, der
@@ -36,7 +37,7 @@
   Rollenware (Option "Breite") zusaetzlich, damit der ca.-Betrag der
   Preisstufe mit raumKandidaten() rechnen kann wie die Karte:
     ..., [[Breite, Variantenpreis in Cent], ...], Mindestlaenge in cm,
-    Preis je 0,01 m2 1/0]
+    Preis je 0,01 m2 1/0, Dielenoptik 1/0 (wie blocks/tp-rollware-rechner)]
   Die Paare kommen aus denselben Varianten wie der Preis je m2, ohne Doppelte.
 {%- endcomment -%}
 {%- liquid
@@ -75,6 +76,14 @@
               if bf_opt_name contains 'breite'
                 assign bf_bi = bf_opt.position | minus: 1
                 break
+              endif
+            endfor
+          endif
+          assign bf_dielen = 0
+          if bf_bi >= 0
+            for bf_o in product.metafields.custom.optik.value
+              if bf_o.system.handle == 'holzdekore'
+                assign bf_dielen = 1
               endif
             endfor
           endif
@@ -117,7 +126,7 @@
           assign bf_min_cm = product.metafields.custom.mindestlaenge_lfm.value | times: 100 | round
         -%}
         [{{ product.handle | json }}, {{ bf_qmp | json }}, {{ bf_qm | json }}, {{ bf_min | json }}, {% if product.tags contains 'auslauf' %}1{% else %}0{% endif %}
-        {%- if bf_rolle != '' -%}, [{{ bf_rolle }}], {{ bf_min_cm | json }}, {% if product.metafields.custom.preis_pro_001_qm.value == true %}1{% else %}0{% endif %}{%- endif -%}
+        {%- if bf_rolle != '' -%}, [{{ bf_rolle }}], {{ bf_min_cm | json }}, {% if product.metafields.custom.preis_pro_001_qm.value == true %}1{% else %}0{% endif %}, {{ bf_dielen }}{%- endif -%}
         ]{%- unless forloop.last -%},{%- endunless -%}
       {%- endfor -%}
   ]
@@ -177,6 +186,14 @@
           if bf_fi >= 0
             assign bf_farbe = bf_v.options[bf_fi]
           endif
+          # Dielenoptik wie im Rechner (blocks/tp-rollware-rechner): die
+          # Laufrichtung entscheidet mit ueber Rollenbreite und Laenge.
+          assign bf_dielen = false
+          for bf_o in product.metafields.custom.optik.value
+            if bf_o.system.handle == 'holzdekore'
+              assign bf_dielen = true
+            endif
+          endfor
           # Wie im Rechner: Tag "ohne-raummass" = nur Meterware.
           assign bf_ohne_raum = false
           if product.tags contains 'ohne-raummass'
@@ -192,6 +209,7 @@
           "auslauf": {% if product.tags contains 'auslauf' %}true{% else %}false{% endif %},
           "cm_exact": {% if product.metafields.custom.preis_pro_001_qm.value == true %}true{% else %}false{% endif %},
           "min_cm": {{ bf_min_cm | json }},
+          "dielen": {{ bf_dielen }},
           "qm_paket": {{ product.metafields.custom.qm_pro_paket.value | times: 1.0 | json }},
           "options": [
             {%- for bf_opt in product.options_with_values -%}

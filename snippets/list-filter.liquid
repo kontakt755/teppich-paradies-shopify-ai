@@ -328,13 +328,10 @@
                 if tp_value_count == 0 and tp_value_active == false
                   assign is_disabled = true
                 endif
-                assign hidden_class = null
-                if tp_wg_pos > inital_visible_values and render_show_more
-                  assign hidden_class = 'hidden'
-                  if filter_style == 'horizontal'
-                    assign hidden_class = 'mobile:hidden'
-                  endif
-                endif
+                capture hidden_class
+                  render 'tp-filter-versteckt', pos: tp_wg_pos, sichtbar: inital_visible_values, mehr: render_show_more, stil: filter_style, filter: filter, value: value
+                endcapture
+                assign hidden_class = hidden_class | strip | default: null
               %}
               <li
                 data-skip-node-update="true"

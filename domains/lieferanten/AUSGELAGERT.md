@@ -10,6 +10,8 @@ In der Doku stehen deshalb nur Pseudonyme: Lieferant A bis D, Hausmarke von A,
 Linoleum-Linien A-1 bis A-3, URLs als `lieferant-a.example`. SKUs bleiben unveraendert, weil
 sie die Kennungen im Shop sind und dort ohnehin oeffentlich stehen.
 
+Aeltere Dokumente koennen Pseudonyme in einer frueheren Belegung verwenden; massgeblich ist allein der private Schluessel.
+
 | Frueher im Repository | Inhalt | Zusammenfassung im Repo |
 |---|---|---|
 | `domains/lieferanten/teppichboden-abgleich/` | Sortimentsabgleich Teppichboden: Ergebnis-JSON und -CSV, Rohdaten, Scraper, Matching-Skripte | `README.md` |

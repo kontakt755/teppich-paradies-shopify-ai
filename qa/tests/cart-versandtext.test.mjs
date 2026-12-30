@@ -43,7 +43,10 @@ for (const view of ['cart', 'drawer']) {
   test(`${view}: Versandfreiheit und Summe widersprechen sich nicht; Link und Kaufknopf bleiben`, async () => {
     const html = await render(view, context());
     assert.match(html, /Versandkostenfrei in Deutschland\./);
-    assert.match(notice(html), /Inkl\. MwSt\.\s+Details zu <a href="\/pages\/versand-lieferung">Versand und Lieferung<\/a>\./);
+    // Issue 2996: die Leiste nennt die Kosten selbst, der Link steht nur noch in der Versandkarte
+    assert.match(notice(html), /Inkl\. MwSt\.\s+<span class="tp-versand-kurz">Versandkostenfrei<\/span>/);
+    assert.doesNotMatch(notice(html), /<a /);
+    assert.match(html, /<a href="\/pages\/versand-lieferung">Versand und Lieferung<\/a>/);
     assert.doesNotMatch(notice(html), /Versand.*Checkout|Rabatte|Zölle/);
     assert.match(html, /name="checkout"/);
     assert.match(html, /294,40 €/);
@@ -63,6 +66,27 @@ for (const view of ['cart', 'drawer']) {
     }
   });
 
+  test(`${view}: die Leiste nennt dieselben Versandkosten wie die Karte (Issue 2996)`, async () => {
+    for (const [total, items, settings, kurz] of [
+      [4999, [item()], { tp_versand_preis: '4,99 €' }, 'zzgl. 4,99 € Versand'],
+      [5000, [item()], { tp_versand_preis: '4,99 €' }, 'Versandkostenfrei'],
+      [6000, [item()], { tp_versand_preis: '4,99 €', tp_versand_frei_ab: 75 }, 'zzgl. 4,99 € Versand'],
+      [0, [item(true)], { tp_versand_preis: '4,99 €' }, 'Versandkostenfrei'],
+      [4000, [item(true), item()], { tp_versand_preis: '4,99 €' }, 'zzgl. 4,99 € Versand'],
+    ]) {
+      const html = await render(view, context(total, items, { settings }));
+      assert.ok(notice(html).includes(`<span class="tp-versand-kurz">${kurz}</span>`), `${total}: ${notice(html)}`);
+    }
+    // Ohne hinterlegten Betrag wird nichts erfunden: dann bleibt der Link.
+    assert.match(notice(await render(view, context(4999, [item()]))), /Details zu <a href="\/pages\/versand-lieferung">/);
+  });
+
+  test(`${view}: Rabattfeld steht hinter den Versandkosten (Issue 2996)`, async () => {
+    const html = await render(view, context());
+    assert.ok(html.indexOf('tp-cart-versand') > 0 && html.indexOf('tp-cart-versand') < html.indexOf('cart-discount__form'));
+    assert.equal(html.split('cart-discount__form').length, 2);
+  });
+
   test(`${view}: alle Steuer-, Zoll-, Rabatt- und Policy-Zustaende bleiben erklaert`, async () => {
     for (const taxes of [true, false]) for (const duties of [true, false]) for (const discounts of [true, false]) for (const policy of ['', 'Versandbedingungen']) {
       const html = await render(view, context(29440, [item()], {
@@ -76,7 +100,8 @@ for (const view of ['cart', 'drawer']) {
       assert.equal(text.includes('Steuern werden beim Checkout berechnet.'), !taxes);
       assert.equal(text.includes('Zölle enthalten.'), duties);
       assert.equal(text.includes('Rabatte werden beim Checkout berechnet.'), !discounts);
-      assert.match(text, /href="\/pages\/versand-lieferung"/);
+      assert.match(text, /Versandkostenfrei/);
+      assert.match(html, /href="\/pages\/versand-lieferung"/);
       assert.doesNotMatch(text, /Versand.*Checkout|translation missing/);
     }
   });
@@ -85,11 +110,20 @@ for (const view of ['cart', 'drawer']) {
     const data = context(29440, [item()], { pages: { 'versand-lieferung': { url: '/en/pages/versand-lieferung' } } });
     data.localization = { country: { iso_code: 'AT' } };
     const html = await render(view, data, 'en');
-    assert.match(notice(html), /Taxes included\.\s+Details on <a href="\/en\/pages\/versand-lieferung">shipping and delivery<\/a>\./);
+    assert.match(notice(html), /Taxes included\.\s+<span class="tp-versand-kurz">Versandkostenfrei<\/span>/);
+    assert.match(html, /<a href="\/en\/pages\/versand-lieferung">/);
     assert.match(html, /Versandkostenfrei in Deutschland\./);
     assert.doesNotMatch(html, /Versandkostenfrei in Österreich|free shipping in Austria/);
   });
 }
+
+test('"ohne Zahlung" nur im reinen Musterwarenkorb mit 0 €, nie im rabattierten Mischkorb (Issue 2996)', async () => {
+  for (const [total, items, ohne] of [[0, [item(true)], true], [0, [item(true), item()], false], [499, [item(true)], false], [4000, [item(true), item()], false]]) {
+    const html = await render('drawer', context(total, items, { settings: { tp_versand_preis: '4,99 €' } }));
+    assert.match(html, /Noch nicht bestellt:/);
+    assert.equal(html.includes('ohne Zahlung'), ohne, `${total} ct, ${items.length} Positionen`);
+  }
+});
 
 test('Andere Nutzer von tax-info behalten den bestehenden Checkout-Hinweis', async () => {
   const engine = renderer();

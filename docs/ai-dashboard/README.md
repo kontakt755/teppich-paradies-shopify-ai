@@ -65,8 +65,8 @@ aendern nur den aktuellen Vergleich; „Gespeicherte Tarife neu laden“ verwirf
 diese Anpassung. Beim Abmelden werden Tarif und Eingaben verworfen.
 
 Den Dieselzuschlag der Spedition (`GEL Diesel`, `GEL gültig von`, `GEL gültig bis`) traegt
-der Mac-Dienst `net.teppich-paradies.gel-diesel` jede Woche selbst nach (dienstags und
-montags 9:30 Uhr, von Hand: `npm run -s gel-diesel:nachtragen`, nur ansehen mit `-- --trocken`). Er liest den Wert der
+der Mac-Dienst `net.teppich-paradies.gel-diesel` jede Woche selbst nach (werktags
+9:30 Uhr, von Hand: `npm run -s gel-diesel:nachtragen`, nur ansehen mit `-- --trocken`). Er liest den Wert der
 laufenden ISO-Woche von der oeffentlichen Seite der Spedition (Zeilen „KW NN/JJJJ“, der Wert
 gilt Montag bis Sonntag) und aendert nur diese drei Felder; vorher entsteht
 `tarife.json.bak-<Datum>-gel-diesel`, ersetzt wird erst nach der Gegenpruefung mit

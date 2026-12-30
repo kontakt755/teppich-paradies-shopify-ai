@@ -26,7 +26,7 @@ const wahl = async (product, farbe, aktuell = product.media[0]) =>
   (await engine.parseAndRender(code, { product, variant: { options: [farbe] }, aktuell })).trim();
 
 const amara = produkt([
-  bild('tep_027_sprint_riva_14_rau_fro.jpg', 'Amara Teppich nach Maß | Farbe: Rot Mittel | Raumbild 1 (Beispielbild, Farbe kann abweichen)'),
+  bild('testflor_meterware_14_rau_fro.jpg', 'Amara Teppich nach Maß | Farbe: Rot Mittel | Raumbild 1 (Beispielbild, Farbe kann abweichen)'),
   bild('amara-nach-mass-kante-98.jpg', 'Amara Teppich nach Maß | Farbe: Grau Dunkel | gekettelte Kante (Beispielbild, Farbe kann abweichen)'),
   bild('amara-nach-mass-kettelecke-98.jpg', 'Amara Teppich nach Maß | Farbe: Grau Dunkel | Kettelecke (Beispielbild, Farbe kann abweichen)'),
   bild('amara-nach-mass-kante-14.jpg', 'Amara Teppich nach Maß | Farbe: Rot Mittel | gekettelte Kante (Beispielbild, Farbe kann abweichen)'),

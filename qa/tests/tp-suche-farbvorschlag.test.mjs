@@ -19,9 +19,27 @@ const engine = new Liquid({
   templates: {
     'tp-suche-service-ziele': ohneDoc(lies('snippets/tp-suche-service-ziele.liquid')),
     'tp-suche-thema': ohneDoc(lies('snippets/tp-suche-thema.liquid')),
+    'tp-suche-thema-links': ohneDoc(lies('snippets/tp-suche-thema-links.liquid')),
     'tp-suche-masse': ohneDoc(lies('snippets/tp-suche-masse.liquid')),
+    'tp-suchfarbe-variante': '',
     'tp-suche-produktzeile': '',
   },
+});
+
+test('Matte mit Mass: Sauberlauf steht vor den Teppichgroessen, sonst das Mass zuerst (29.12.)', async () => {
+  const k = (title) => ({ title, url: `/collections/${title}`, all_products_count: 1, products: [{ handle: 'x', available: true }] });
+  const collections = { 'zubehoer-sauberlauf': k('Sauberlauf'), 'wollteppich-nach-mass': k('Wolle'), 'teppiche-standardgroessen': k('Groessen'), 'teppich-nach-mass': k('Mass') };
+  const chips = async (terms) => {
+    const html = await engine.parseAndRender(ohneStylesheet(ohneDoc(lies('snippets/tp-suche-ergebnisse.liquid'))), {
+      predictive_search: { terms, resources: { products: [], collections: [], pages: [], articles: [], queries: [] } },
+      pages: {}, shop: {}, routes: { search_url: '/search' },
+    }, { globals: { collections } });
+    return [...html.matchAll(/data-tp-typ="(thema|masse)"/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(await chips('fußmatte 60x90'), ['thema', 'masse', 'masse']);
+  assert.deepEqual(await chips('fußmatte'), ['thema']);
+  assert.deepEqual(await chips('teppich 160x230'), ['masse', 'masse']);
+  assert.deepEqual(await chips('wollteppich 160x230'), ['masse', 'masse', 'thema']);
 });
 
 // Angezeigte Vorschlaege zu einem Suchbegriff.
