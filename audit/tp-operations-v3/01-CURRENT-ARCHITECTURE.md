@@ -25,7 +25,7 @@ Views heute: Heute · Arbeit · Freigaben · Bereiche · Insights · Aktivitaet 
 - Shopify-MCP: der dokumentierte Sollweg fuer Schreibzugriffe (`CLAUDE.md`, „Shopify-Schreibzugriff").
 - **Orders/Customers/Fulfillment: kein Code.** Kein Webhook-Empfaenger, Shopify Flow nicht installiert, Lexware nur als Doku (`domains/lexware/api-funktionsumfang.md:19` „Heute: nichts").
 
-Live-Stand (per MCP 2026-09-22): 690 Produkte, **9 Bestellungen (alle Testbestellungen, `note` „Darf storniert werden")**, 1 Standort, 0 Webhook-Subscriptions, 0 Order-/Customer-Metafeld-Definitionen, kein Shopify Plus.
+Live-Stand (per MCP 2026-09-22): 690 Produkte, **nur Testbestellungen (`note` „Darf storniert werden")**, 1 Standort, 0 Webhook-Subscriptions, 0 Order-/Customer-Metafeld-Definitionen, kein Shopify Plus.
 
 ## 3. Theme (Horizon) – was fuer Operations relevant ist
 

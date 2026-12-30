@@ -392,7 +392,13 @@
       padding-inline-end: 40px;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > a.contents > * {
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > a.contents > :where(.text-block) {
+      padding-inline-end: 40px;
+    }
+
+    /* Teppich nach Mass: die Materialzeile steht im Preisblock direkt unter dem Titel
+       und lief bei einzeiligen Titeln unter das Herz (Issue 2999). */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) .tp-ab-preis__qualitaet {
       padding-inline-end: 40px;
     }
 

@@ -35,6 +35,11 @@ async function chromiumStarten() {
   catch (e) { startFehler = e; throw e; }
 }
 
+async function browserAntwortet(browser) {
+  try { await (await browser.newContext()).close(); }
+  catch (e) { throw new Error('Browser endete mitten im Test', { cause: e }); }
+}
+
 async function mitShop(testFn, { starte = chromiumStarten, shopStarten = startShop, startMs = START_MS + 10_000, laufMs = LAUF_MS } = {}) {
   const shop = await shopStarten();
   let browser = null;
@@ -44,6 +49,9 @@ async function mitShop(testFn, { starte = chromiumStarten, shopStarten = startSh
     // Kommt der Browser erst nach der Frist, wird er trotzdem geschlossen.
     browser = await mitFrist(start, startMs, 'Chromium antwortet nach dem Start nicht').catch((e) => { start.then(b => b.close()).catch(() => {}); throw e; });
     await mitFrist(testFn({ shop, fahre: erzeugeFahrer({ browser, basis: shop.basis }) }), laufMs, `Test nach ${laufMs / 1000} s nicht fertig`);
+    // Die Wache meldet "Rechner fehlt" auch, wenn der Browser beim Warten endet. Ein Test, der genau das
+    // erwartet, bliebe dann gruen (Issue #3637): Der Browser muss am Ende noch antworten.
+    await mitFrist(browserAntwortet(browser), ENDE_MS, 'Browser antwortet am Ende des Tests nicht');
   } catch (e) { fehler = e; }
   try { if (browser) await mitFrist(browser.close(), ENDE_MS, 'Chromium schliesst nicht'); } catch (e) { fehler ??= e; }
   const zu = new Promise(r => shop.server.close(r));
@@ -77,6 +85,12 @@ test('Haengt Chromium beim Start oder mitten im Test, wird der Test rot; Server 
   await assert.rejects(mitShop(nie, { starte: async () => browser, shopStarten, laufMs: 50 }), /nicht fertig/);
   assert.equal(geschlossen, 2);
   assert.equal(shop.server.listening, false);
+});
+
+test('Endet der Browser mitten im Test, wird der Test rot, auch wenn alle seine Pruefungen gruen sind', optionen, async () => {
+  let browser;
+  const starte = async () => { browser = await chromiumStarten(); return browser; };
+  await assert.rejects(mitShop(() => browser.close(), { starte }), /Browser endete mitten im Test/);
 });
 
 test('vier Wege gegen den gefaelschten Shop sind in Ordnung, Korb wird geleert, Besuche sind intern', optionen, async () => {

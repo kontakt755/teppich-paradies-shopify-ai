@@ -46,6 +46,14 @@
     assign faktor = faktor | round: 2
     assign handy = 'calc(' | append: box | append: ' * ' | append: faktor | append: ')'
     assign sizes = sizes | replace_last: '100vw', handy
+  else
+    # 23.12.2026: Volle Breite. "100vw" lag auf vielen Telefonen wenige Pixel
+    # ueber einer Bildstufe, geladen wurde die naechstgroessere: 412 x 1,75 = 721
+    # (Lighthouse-Geraet, 832 statt 720), 412 x 2,625 = 1081,5 und 393 x 2,75 =
+    # 1080,75 (Android mit 1080 Pixel breitem Bildschirm, 1200 statt 1080),
+    # 402 x 3 = 1206 (iPhone, 1600 statt 1200). Zwei Pixel Abzug treffen die
+    # Stufe; das Bild wird hoechstens 0,5 % gestreckt (nicht sichtbar).
+    assign sizes = sizes | replace_last: '100vw', 'calc(100vw - 2px)'
   endif
   echo sizes
 -%}

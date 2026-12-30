@@ -21,7 +21,9 @@ function aufbau(keys) {
     dataset = { sectionId: 'cart' };
     connectedCallback() {}
     disconnectedCallback() {}
-    classList = { add() {}, remove() {} };
+    addEventListener() {}
+    removeEventListener() {}
+    classList = { add() {}, remove() {}, toggle() {} };
     contains() { return true; }
     dispatchEvent() {}
     querySelectorAll() { return []; }
@@ -43,9 +45,10 @@ function aufbau(keys) {
   };
   const env = {
     Component, Node, Element: HTMLElement, HTMLElement, HTMLTemplateElement, document,
-    window: { location: { pathname: '/cart', reload() {} } },
+    window: { location: { pathname: '/cart', reload() {} }, addEventListener() {}, removeEventListener() {} },
     ThemeEvents: { cartUpdate: 'c', discountUpdate: 'd', quantitySelectorUpdate: 'q' },
     CartUpdateEvent: class {}, DiscountUpdateEvent: class {}, CartAddEvent: class {}, QuantitySelectorUpdateEvent: class {},
+    DialogOpenEvent: { eventName: 'dialog:open' },
     Theme: { routes: { cart_change_url: '/cart/change.js', cart_update_url: '/cart/update.js' } },
     cartPerformance: { createStartingMarker() {}, measureFromMarker() {} },
     fetchConfig: (_, c) => c, resetShimmer() {}, prefersReducedMotion: () => true, onAnimationEnd() {},

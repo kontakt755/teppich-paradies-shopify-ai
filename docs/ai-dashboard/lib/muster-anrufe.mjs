@@ -297,7 +297,7 @@ export function heuteFragen(liste, { jetzt = new Date(), anzahl = FRAGEN_JE_TAG 
 const suchform = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
 
 /**
- * Suche nach Bestellnummer ("1234", "#1234") oder Name ("Vanessa Schulze", "schulze vanessa") ueber alle Zeilen der
+ * Suche nach Bestellnummer ("1234", "#1234") oder Name ("Erika Beispiel", "beispiel erika") ueber alle Zeilen der
  * Liste - auch Spaeter und Abgeschlossen, damit sich ein Ergebnis nachtragen oder korrigieren laesst.
  */
 export function sucheFragen(liste, q) {

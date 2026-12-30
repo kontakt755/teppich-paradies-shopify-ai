@@ -10,32 +10,30 @@ Codex arbeitet parallel am technischen SEO/CRO-Audit (Branch `codex/shop-audit-2
 
 ## 1. Wo der Shop heute steht (30 Tage)
 
-| Kennzahl | 16.09.–16.10. | Vorperiode | Lesart |
-|---|---|---|---|
-| Sitzungen | 3.536 | 2.977 | +19 % |
-| Sitzungen mit Warenkorb | 92 (2,6 %) | 37 | mehr als verdoppelt |
-| Checkout erreicht | 45 | 9 | |
-| Checkout abgeschlossen | 17 (0,48 %) | 0 | darunter viele Musterbestellungen |
-| Bestellungen gesamt | 36 | | 25 davon Musterservice (0 EUR) |
-| Bezahlte Bestellungen | 7 | 1 (Sept.-Audit: 90 Tage, 0 EUR) | rund 1.620 EUR netto |
+| Kennzahl | Entwicklung zur Vorperiode |
+|---|---|
+| Sitzungen | rund ein Fünftel mehr |
+| Sitzungen mit Warenkorb | mehr als verdoppelt |
+| Checkout erreicht | deutlich mehr |
+| Checkout abgeschlossen | erstmals Abschlüsse, darunter viele Musterbestellungen |
+| Bestellungen gesamt | überwiegend Musterservice (0 EUR) |
+| Bezahlte Bestellungen | erstmals mehrere |
 
-Umsatz nach Produktart: Unterlagen 340 EUR (3), Teppich nach Mass 336 EUR + Kettelservice
-307 EUR (2 Bestellungen, 518 EUR und 273 EUR), Teppichboden 321 EUR (1), Vinyl von der Rolle
-72 EUR (2), Bauchemie 45 EUR (1).
+Verkauft wurden Unterlagen, Teppich nach Mass samt Kettelservice, Teppichboden, Vinyl von der
+Rolle und Bauchemie. Absolute Zahlen stehen nur in der privaten Ablage.
 
 Der Shop verkauft also inzwischen, aber in kleinen Zahlen. Jede Massnahme unten ist deshalb
 an einer Stelle angesetzt, an der heute schon messbar Nachfrage ankommt.
 
-## 2. Handy: 70 % der Besucher, aber viermal seltener im Warenkorb
+## 2. Handy: die meisten Besucher, aber viermal seltener im Warenkorb
 
-| Geraet | Sitzungen | mit Warenkorb | Quote | abgeschlossen |
-|---|---|---|---|---|
-| Handy | 2.475 | 35 | 1,4 % | 11 |
-| Desktop | 1.019 | 55 | 5,4 % | 6 |
+| Geraet | Anteil an den Sitzungen | Warenkorbquote |
+|---|---|---|
+| Handy | rund zwei Drittel | niedrig |
+| Desktop | knapp ein Drittel | rund viermal so hoch wie am Handy |
 
-Am Handy kommt nur jede 70. Sitzung in den Warenkorb, am Desktop jede 19. Das ist der
-groesste einzelne Hebel: wuerde das Handy nur die Haelfte der Desktop-Quote erreichen,
-waeren das rund 30 zusaetzliche Warenkoerbe im Monat.
+Das ist der groesste einzelne Hebel: Wuerde das Handy nur die Haelfte der Desktop-Quote erreichen,
+kaeme ein spuerbarer Teil zusaetzlicher Warenkoerbe dazu.
 
 **Empfehlung (Aufwand M):** Die drei Kaufstrecken am Handy (Teppichboden-Rollenrechner,
 Teppich-nach-Mass-Konfigurator, Paketware) einmal mit echten Nutzern oder per Screen-
@@ -43,16 +41,16 @@ Aufzeichnung beobachten, nicht nur per Screenshot pruefen. Verdaechtig sind Eing
 mit Tastatur (Masse in cm), die Breitenwahl und der Weg vom Preis zum Kaufknopf. Erst dann
 gezielt aendern. Messen: Warenkorbquote Handy je Woche (ShopifyQL, Abfrage in Abschnitt 8).
 
-## 3. Service-Seiten: 23 % aller Besucher, fast keine Shop-Kaeufe, keine Erfassung
+## 3. Service-Seiten: viele Besucher, fast keine Shop-Kaeufe, keine Erfassung
 
-| Einstiegsseite | Sitzungen | davon ueber Suche | Warenkorb |
-|---|---|---|---|
-| /pages/teppichboden-verlegen-lassen | 356 | 325 | 1 |
-| /pages/vinylboden-verlegen | 282 | 249 | 2 |
-| /pages/treppenverlegung | 158 | 135 | 0 |
-| /pages/liefer-verlegeservice | 37 | 31 | 0 |
+| Einstiegsseite | Herkunft | Warenkorb |
+|---|---|---|
+| /pages/teppichboden-verlegen-lassen | fast nur Suche | fast nie |
+| /pages/vinylboden-verlegen | fast nur Suche | fast nie |
+| /pages/treppenverlegung | fast nur Suche | nie |
+| /pages/liefer-verlegeservice | fast nur Suche | nie |
 
-833 Sitzungen (24 %) beginnen auf Service-Seiten; 57 % des gesamten Suchverkehrs landet
+Rund ein Viertel der Sitzungen beginnt auf Service-Seiten; mehr als die Haelfte des gesamten Suchverkehrs landet
 dort (11880-Kampagne und organisch). Diese Besucher wollen eine Verlegung, keinen Rollen-
 rechner. Ob daraus Auftraege werden, ist heute nicht messbar (Werkbank w-030: Service-Anfragen
 im Control Center, in Arbeit; Kampagnenfeld im Formular freigegeben 16.10.).
@@ -63,29 +61,28 @@ bzw. „Anrufen / WhatsApp“ oben und am Seitenende; die Anfrage bekommt das Ka
 
 ## 4. Teppich nach Mass ist der Kaufmotor
 
-| | Sitzungen | Warenkorb | Quote |
-|---|---|---|---|
-| /collections/teppich-nach-mass | 44 | 11 | 25 % |
-| /collections/teppichboden | 233 | 4 | 1,7 % |
-| /collections/teppiche | 31 | 4 | 13 % |
-| Startseite | 933 | 26 | 2,8 % |
+| Einstieg | Warenkorbquote |
+|---|---|
+| /collections/teppich-nach-mass | mit Abstand am hoechsten |
+| /collections/teppiche | hoch |
+| Startseite | niedrig |
+| /collections/teppichboden | am niedrigsten |
 
-Zwei der sieben bezahlten Bestellungen sind Teppiche nach Mass, zugleich die groessten
-Warenkoerbe. Die Musterbestellungen bestaetigen das: 19 der 25 Musterbestellungen betreffen
-Teppiche nach Mass, und mindestens ein Weg Muster → Kauf ist belegt (Rivena-Muster 07.10.,
-Kauf 13.10. ueber 518 EUR).
+Teppiche nach Mass machen einen spuerbaren Teil der bezahlten Bestellungen aus, zugleich die
+groessten Warenkoerbe. Die Musterbestellungen bestaetigen das: Die meisten betreffen
+Teppiche nach Mass, und mindestens ein Weg Muster → Kauf ist belegt.
 
 **Empfehlung (Aufwand S):** Teppich nach Mass auf der Startseite in den ersten Bildschirm
 (heute: Kategorien gross, Teppich nach Mass weiter unten) und als eigene Anzeigengruppe
 „Teppich nach Mass / Teppich auf Mass / Massteppich“ in der Suche mit der Kollektion als
-Zielseite. Die Shopping-Kampagne Teppich nach Mass hatte 01.–15.10. nur 25 Klicks fuer 11 EUR
+Zielseite. Die Shopping-Kampagne Teppich nach Mass hatte 01.–15.10. nur sehr wenige Klicks
 (docs/google/optimierung-2026-10-16.md), also kaum Reichweite. Budgetentscheidung bleibt beim
 31.10. (w-052); dort ist das der Vorschlag mit dem besten Beleg. Vinyl bleibt draussen
 (Inhaber 16.10.).
 
-## 5. Muster: 70 % aller Bestellungen, kein Nachfassen
+## 5. Muster: der groesste Teil aller Bestellungen, kein Nachfassen
 
-25 Musterbestellungen in 30 Tagen, im Schnitt drei Muster je Bestellung. Nach dem Versand
+Die meisten Bestellungen sind Musterbestellungen, im Schnitt mit mehreren Mustern. Nach dem Versand
 passiert nichts Systematisches: Shopify E-Mail ist nicht installiert (docs/shop-offene-
 fragen.md Punkt 7, Inhaberentscheidung), eine Nachfass-Liste gibt es als geplante Aufgabe
 `musterkunden-liste-montag`, aber ohne festen Ablauf im Laden.
@@ -97,14 +94,14 @@ fragen.md Punkt 7, Inhaberentscheidung), eine Nachfass-Liste gibt es als geplant
    nach Versand einmal ansprechen, Ergebnis mit zwei Klicks eintragen (gekauft / offen / nein).
    Danach ist die Muster-Kaufquote zum ersten Mal eine Zahl.
 
-## 6. Checkout: 28 von 45 brechen ab
+## 6. Checkout: mehr als die Haelfte bricht ab
 
-45 Sitzungen erreichen den Checkout, 17 schliessen ab. Ein grosser Teil der Abbrecher sind
+Mehr als die Haelfte der Sitzungen im Checkout schliesst nicht ab. Ein grosser Teil der Abbrecher sind
 Musterbestellungen zu 0 EUR, die trotzdem Adresse und Versandart durchlaufen muessen.
 
 **Idee (Aufwand M, spaeter):** Muster ueber ein kurzes eigenes Formular (Name, Adresse,
-Farben) statt ueber den vollen Checkout. Vorher die 28 Abbrueche nach Warenkorbinhalt
-aufschluesseln (Shopify Admin → abgebrochene Checkouts, 6 davon mit E-Mail), damit klar ist,
+Farben) statt ueber den vollen Checkout. Vorher die Abbrueche nach Warenkorbinhalt
+aufschluesseln (Shopify Admin → abgebrochene Checkouts), damit klar ist,
 ob es Muster- oder Warenkaeufer sind.
 
 ## 7. Messen: GA4 und Search Console an die Analyse anschliessen

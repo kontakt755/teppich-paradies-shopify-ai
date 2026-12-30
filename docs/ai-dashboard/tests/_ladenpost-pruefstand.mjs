@@ -85,11 +85,14 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], kunde
     verschiebe: async (_, { id, ziel, vorher }) => {
       s.verschiebeAufrufe = (s.verschiebeAufrufe || 0) + 1;
       const m = s.mails.get(id);
+      if (!m) throw new echt.ImapFehler('Diese Mail liegt nicht mehr hier.');
       const korb = ziel === 'Papierkorb' || (s.korbOrdner || []).includes(ziel);
       await vorher?.(korb ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
-      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner' };
+      // Der Mailserver hat verschoben, nur seine Antwort kam nicht mehr an.
+      if (s.bestaetigungWeg) { s.bestaetigungWeg = false; throw new Error('Verbindung weg'); }
+      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner', ...(s.ohneKennung ? {} : { id: `${id}-${ziel}`, von: m.ordner }) };
     },
     markiereGelesen: async () => {},
   };
@@ -97,9 +100,10 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], kunde
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  const starte = () => createLadenpost({ api: { kundenDetail, kundenSuche: ({ q }) => (s.bestelldatenFehlen ? { verfuegbar: false, hinweis: 'orders.json fehlt.' } : { treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
+  const starte = () => createLadenpost({ api: { kundenDetail, kundenSuche: ({ q }) => (s.bestelldatenFehlen ? { verfuegbar: false, hinweis: 'orders.json fehlt.' } : s.bestellexportLeer ? { verfuegbar: true, treffer: [], gesamt: 0, ohneBestellungen: true } : { verfuegbar: true, treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
   s.post = starte();
   /** `s.bestelldatenFehlen`: orders.json fehlt oder ist beschaedigt (wie dashboard-api: verfuegbar false). */
+  /** `s.bestellexportLeer`: orders.json ist gueltig, enthaelt aber keine Bestellung (dashboard-api: ohneBestellungen). */
   /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
   s.neustart = () => { s.post = starte(); };
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */

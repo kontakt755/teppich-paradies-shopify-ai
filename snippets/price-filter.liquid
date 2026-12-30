@@ -94,10 +94,17 @@
           Shopify - benannt werden kann sie aber.
         {%- endcomment -%}
         <p class="price-facet__einheit">
+          {%- comment -%} Kategorien nur mit Teppichen in festen Groessen (Preis je Stueck). Teppiche nach Mass nutzen dieselbe Vorlage, kosten aber je m2. {%- endcomment -%}
+          {%- assign tp_pf_teppiche = 'runde-teppiche,kinderteppiche,outdoor-teppiche,waschbare-teppiche,hochflor-teppiche' | split: ',' -%}
           {%- if collection.handle == 'teppiche-standardgroessen' -%}
             Preis je Teppich bzw. je Dekofell, abhängig von der gewählten Größe.
+          {%- elsif collection.handle != blank and tp_pf_teppiche contains collection.handle -%}
+            Preis je Teppich, abhängig von der gewählten Größe.
           {%- elsif collection.handle == 'bodenleisten' -%}
             Preis je Leiste.
+          {%- elsif collection.handle == 'zubehoer-sauberlauf' -%}
+            {%- comment -%} Kein "Matten je Stueck": Matten nach Mass filtern nach dem Preis je 0,01 m2. {%- endcomment -%}
+            Preis je nach Artikel, zum Beispiel je Stück, Paket oder m².
           {%- else -%}
             Bei Meterware je m², bei Paketware je Paket.
           {%- endif -%}

@@ -70,8 +70,8 @@ test('ein einziger passender Kennwert reicht nicht, ein unlesbarer zaehlt als Ab
 
 test('eindeutig: keine Sammelzeilen, keine Eigenmarke, kein "offen"', () => {
   assert.equal(eindeutig(eintrag({})), true);
-  assert.equal(eindeutig(eintrag({}, { hersteller: 'gemischt: ITC (Riva) | AW (Borneo) | Lano (Astro)' })), false);
-  assert.equal(eindeutig(eintrag({}, { herstellerprodukt: 'Basalt = Granit GT; Forte = Finett' })), false);
+  assert.equal(eindeutig(eintrag({}, { hersteller: 'gemischt: HX (Serie Eins) | HY (Serie Zwei) | Herz (Serie Drei)' })), false);
+  assert.equal(eindeutig(eintrag({}, { herstellerprodukt: 'Alpha = Beta GT; Gamma = Delta' })), false);
   assert.equal(eindeutig(eintrag({}, { hersteller: 'Lieferant A (Eigenmarke)' })), false);
   assert.equal(eindeutig(eintrag({}, { herstellerprodukt: 'Lotus (wahrscheinlich)' })), false);
   assert.equal(eindeutig({ handle: 'x', ergebnis: 'offen', grund: 'kein Datenblatt' }), false);

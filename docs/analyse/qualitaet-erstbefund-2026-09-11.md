@@ -49,8 +49,8 @@ Puppeteer-Messreihe, 20 Seitentypen × 8 Viewports (320, 375, 390, 430, 768, 128
 
 Shop-Daten (Admin API): 401 aktive Produkte (226 Planken/Paket, 122 Rollenware, 43 Zubehör,
 9 Sockelleisten, 1 Fliese), 24 Kollektionen (alle „Bestseller“-Sortierung, 12 ohne Beschreibung),
-22 Seiten. 30 Tage: 2.621 Sitzungen, 29 mit Warenkorb, 6 im Checkout, 0 Bestellungen
-(Tracking erfasst Warenkorb- und Checkout-Schritte – die Null ist echt, kein Messfehler).
+22 Seiten. 30 Tage: mehrere tausend Sitzungen, wenige mit Warenkorb, kein Kauf
+(Tracking erfasst Warenkorb- und Checkout-Schritte – das ist echt, kein Messfehler).
 
 Statische Prüfung: Guards `liquid`, `schema`, `template`, `theme`, `essential` grün; `validate --static`
 ohne P0/P1; Theme Check 41 Warnungen, 0 Fehler.
@@ -77,7 +77,7 @@ Kopfbereich mobil, Kategorieseiten mobil und Barrierefreiheit halten ihn unten.
 | Produktseiten | 70 | 72 | Fliese-Template da; Titel mit Rollenbreiten, Galerie mit Leerraum |
 | Rechner | 78 | 79 | stark; Aufrundung auf volle m² bleibt Geschäftsentscheidung |
 | Kaufprozess | 72 | 74 | Versandregel im Entwurf korrekt; Mengenänderung Rollenware im Warenkorb offen |
-| Conversion | 58 | 60 | 1,1 % Warenkorb-Rate, 0 Käufe |
+| Conversion | 58 | 60 | niedrige Warenkorb-Rate, keine Käufe |
 | Verlegeservice | 66 | 70 | Seite, Karte, PLZ im Entwurf; Produkthinweis liegt in PR #191, nicht hier |
 | Kontakt | 78 | 78 | unverändert gut |
 | Design-Konsistenz | 54 | 58 | ~25 verstreute Hex-Farben, 49 `!important` |
@@ -512,7 +512,7 @@ Gleiche Rechenweise wie Abschnitt A: einfacher Durchschnitt der 22 Kategorien.
 | Produktseiten | 72 | 74 | Galerie unter der Breadcrumb, Sticky-Button benannt |
 | Rechner | 79 | 79 | unverändert, alle Kaufwege PASS |
 | Kaufprozess | 74 | 74 | unverändert, alle Kaufwege PASS |
-| Conversion | 60 | 60 | unbelegt – 0 Käufe, keine neuen Daten |
+| Conversion | 60 | 60 | unbelegt – keine Käufe, keine neuen Daten |
 | Verlegeservice | 70 | 70 | nicht Teil dieses Programms |
 | Kontakt | 78 | 79 | 16-px-Felder, WhatsApp-Kontrast, Karriere-Links |
 | Design-Konsistenz | 58 | 59 | nur Kontrast-Korrekturen; 73 Hex-Werte offen |
@@ -544,7 +544,7 @@ Hebel liegen beim Inhaber, bei Shopify oder brauchen echte Kaufdaten.
    - **Kopfbereich:** 1.170 DOM-Elemente (Megamenü und Drawer, Bereich der Menü-Sitzung).
    - **Unterkategorie-Seiten:** Das Raster steht dort an Section-Position 3, die LCP-Priorisierung (#21) greift noch nicht – nächster technischer Schritt.
 3. **Conversion ist unbelegt.**
-   - 0 Käufe bei 2.614 Sitzungen (Audit 2026-09-10).
+   - keine Käufe trotz mehrerer tausend Sitzungen (Audit 2026-09-10).
    - Die Änderungen sind begründet und gemessen, aber nicht durch Kaufdaten bestätigt.
    - Nötig sind Deploy und danach vier bis sechs Wochen Messung (Warenkorb-Rate, Checkout-Abbrüche).
 4. **Vertrauen:** Es gibt kein Laden- oder Teamfoto, und das Favicon fehlt (404 auf jeder Seite).

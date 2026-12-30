@@ -47,8 +47,8 @@ Zwei Optionen:
   {
     "externe_id": "ZUBDÖLK100_0004",
     "sku": "ZUBDÖLK100_0004",
-    "titel": "Döllken CUBU flex life 100 Kernsockelleisten - weiß",
-    "hersteller": "Döllken",
+    "titel": "Beispiel-Leiste 100 Kernsockelleisten - weiß",
+    "hersteller": "Beispielhersteller",
     "produkttyp": "Kernsockelleisten",
     "preis_eur": 8.50,
     "hoehe_mm": 100,
@@ -136,7 +136,7 @@ Nach jedem Sync: `.sync-reports/sync-{timestamp}.json`
   },
   "new": [
     {
-      "titel": "Döllken CUBU flex life 100...",
+      "titel": "Beispiel-Leiste 100...",
       "sku": "ZUBDÖLK100_0004",
       "externe_id": "ZUBDÖLK100_0004",
       "preis_eur": 8.50

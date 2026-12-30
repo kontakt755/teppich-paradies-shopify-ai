@@ -16,7 +16,15 @@
   if tp_kl_standard == blank
     assign tp_kl_standard = product.variants.first
   endif
-  if variant == blank or variant.id == tp_kl_standard.id
+  assign tp_kl_url_variante = false
+  if product.url contains 'variant='
+    assign tp_kl_url_variante = true
+  endif
+  # Auf gefilterten Seiten haengt Shopify an product.url selbst ?variant= der gefilterten,
+  # womoeglich ausverkauften Variante. Dann zaehlt die Adresse der gezeigten Variante.
+  if variant == blank
+    echo product.url
+  elsif variant.id == tp_kl_standard.id and tp_kl_url_variante == false
     echo product.url
   else
     echo variant.url

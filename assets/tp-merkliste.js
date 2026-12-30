@@ -2,7 +2,10 @@
  * Merkliste ohne Kundenkonto (Werkbank w-583).
  *
  * Speicher: nur der Browser (localStorage "tp-merkliste"), kein Server, kein
- * Tracking. Inhalt: {"p":[Produkt-IDs],"m":[Produkt-IDs bestellter Muster]}.
+ * Tracking. Inhalt: {"p":[Produkt-IDs],"m":[Produkt-IDs bestellter Muster],
+ * "a":{Produkt-ID: Auswahl}}. Die Auswahl (Variante, Mass) ist optional und
+ * steht in der Form, in der der Konfigurator sie in die Adresse schreibt und
+ * daraus liest (assets/tp-einfass-konfigurator.js, massUrlAktualisieren).
  * Ohne localStorage (privates Fenster) bleibt die Liste bis zum Neuladen im
  * Speicher dieser Seite - nichts geht kaputt.
  *
@@ -21,7 +24,7 @@
 
   var KEY = 'tp-merkliste';
   var MAX = 40;
-  var speicher = { p: [], m: [] };
+  var speicher = { p: [], m: [], a: {} };
 
   function sauber(liste) {
     var aus = [];
@@ -32,16 +35,46 @@
     return aus;
   }
 
+  /** Nur Variante und gueltiges Mass aus einer Adresse, sonst ''. */
+  function auswahlAus(suche) {
+    var von = new URLSearchParams(typeof suche === 'string' ? suche : '');
+    var nach = new URLSearchParams();
+    var nimm = function (name, muster) {
+      var wert = von.get(name) || '';
+      if (muster.test(wert)) nach.set(name, wert);
+      return nach.has(name);
+    };
+    nimm('variant', /^\d{4,20}$/);
+    if (nimm('breite', /^\d{2,4}$/)) {
+      nimm('laenge', /^\d{2,4}$/);
+      nimm('form', /^[a-z-]{1,40}$/);
+      nimm('radius', /^(10|20|30)$/);
+      nimm('band', /^.{1,80}$/);
+    }
+    return nach.toString();
+  }
+
+  function auswahlSauber(roh, ids) {
+    var aus = {};
+    ids.forEach(function (id) {
+      var wert = roh && typeof roh === 'object' ? auswahlAus(roh[id]) : '';
+      if (wert) aus[id] = wert;
+    });
+    return aus;
+  }
+
   function laden() {
     try {
       var roh = JSON.parse(window.localStorage.getItem(KEY) || '{}');
-      speicher = { p: sauber(roh.p), m: sauber(roh.m) };
+      var p = sauber(roh.p);
+      speicher = { p: p, m: sauber(roh.m), a: auswahlSauber(roh.a, p) };
     } catch (e) {
       /* gesperrt oder kaputt: leere Liste im Speicher */
     }
   }
 
   function sichern() {
+    speicher.a = auswahlSauber(speicher.a, speicher.p);
     try {
       window.localStorage.setItem(KEY, JSON.stringify(speicher));
     } catch (e) {
@@ -58,12 +91,13 @@
     return speicher.p.indexOf(String(id)) !== -1;
   }
 
-  function umschalten(id) {
+  function umschalten(id, suche) {
     id = String(id);
     var pos = speicher.p.indexOf(id);
     if (pos === -1) {
       speicher.p.unshift(id);
       speicher.p = speicher.p.slice(0, MAX);
+      speicher.a[id] = auswahlAus(suche);
     } else {
       speicher.p.splice(pos, 1);
     }
@@ -71,6 +105,40 @@
     melden();
     return pos === -1;
   }
+
+  // Der Kunde stellt auf der Produktseite etwas um, das Produkt ist schon gemerkt
+  // (hier oder vorher auf der Karte): die gemerkte Auswahl zieht mit. Verglichen
+  // wird mit der Adresse vor der ersten Bedienung. Wer eine Seite nur oeffnet,
+  // aendert nichts.
+  var letzteAuswahl = null;
+  ['pointerdown', 'keydown'].forEach(function (typ) {
+    document.addEventListener(typ, function () {
+      if (letzteAuswahl === null) letzteAuswahl = auswahlAus(window.location.search);
+    }, true);
+  });
+
+  function auswahlNachfuehren() {
+    var knopf = document.querySelector('button[data-tp-merken-auswahl]');
+    if (!knopf || letzteAuswahl === null) return;
+    var neu = auswahlAus(window.location.search);
+    if (neu === letzteAuswahl) return;
+    letzteAuswahl = neu;
+    var id = knopf.getAttribute('data-tp-merken');
+    if (!hat(id)) return;
+    var ziel = new URLSearchParams(neu);
+    // Gerade kein gueltiges Mass (Feld geleert, halb getippt): das gemerkte bleibt.
+    if (!ziel.has('breite')) {
+      ziel = new URLSearchParams(speicher.a[id] || '');
+      var variante = new URLSearchParams(neu).get('variant');
+      if (variante) ziel.set('variant', variante);
+    }
+    speicher.a[id] = ziel.toString();
+    sichern();
+  }
+  // Beide Ereignisse kommen, wenn die Adresse schon stimmt. tp-ek:mass steigt nicht
+  // auf, deshalb in der Fangphase.
+  document.addEventListener('variant:update', auswahlNachfuehren);
+  document.addEventListener('tp-ek:mass', auswahlNachfuehren, true);
 
   function entfernen(id, art) {
     var liste = art === 'm' ? speicher.m : speicher.p;
@@ -128,7 +196,9 @@
     // Der Knopf liegt auf der Karte: nicht dem Kartenlink folgen.
     ereignis.preventDefault();
     ereignis.stopPropagation();
-    var an = umschalten(knopf.getAttribute('data-tp-merken'));
+    // Nur der Knopf der Produktseite: Dort gehoert die Adresse zu diesem Produkt.
+    var suche = knopf.getAttribute('data-tp-merken-auswahl') === null ? '' : window.location.search;
+    var an = umschalten(knopf.getAttribute('data-tp-merken'), suche);
     var live = document.getElementById('tp-merken-live');
     if (live) live.textContent = an ? 'Zur Merkliste hinzugefügt' : 'Von der Merkliste entfernt';
   });
@@ -185,6 +255,7 @@
   window.TPMerkliste = {
     liste: function () { return speicher.p.slice(); },
     muster: function () { return speicher.m.slice(); },
+    auswahl: function (id) { return speicher.a[String(id)] || ''; },
     hat: hat,
     umschalten: umschalten,
     entfernen: entfernen,

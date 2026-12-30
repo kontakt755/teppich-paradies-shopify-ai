@@ -43,7 +43,7 @@ test('Fehlerzweig zeigt Grund vorlesbar, Dauer 8 s, sonst 3 s', () => {
   for (const d of ['tp-einfass-konfigurator.js', 'tp-laengen-zuschnitt.js', 'tp-unterlage-vorschlag.js']) {
     const s = readFileSync(new URL(`../../assets/${d}`, import.meta.url), 'utf8');
     assert.match(s, /aria-live', 'polite'/, d);
-    assert.match(s, /grund \? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – /, d);
+    assert.match(s, /grund \? err\.knopf \|\| 'Nicht hinzugefügt' : 'Nicht hinzugefügt – /, d);
     assert.match(s, /return ablehnung\(r\)/, d);
     if (!d.includes('unterlage')) assert.match(s, /grund \? 8000 : 3000/, d);
   }

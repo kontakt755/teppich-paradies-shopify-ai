@@ -91,6 +91,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
   'sekretaer/sendungswaechter.json',
+  // Empfaenger des Technik-Alarms (technik-alarm.mjs): eine Zeile, aber eine Entscheidung.
+  'sekretaer/technik-alarm.json',
   // Angehaltene Fluffy-Auftraege mit Aussenwirkung (w-605): ohne sie gingen wartende Bestaetigungen verloren.
   'fluffy/bestaetigen.json',
   // Journal der ausgefuehrten Fluffy-Auftraege (Repository tp-fluffy, scripts/ausfuehren.mjs): "jede ID hoechstens
@@ -269,6 +271,9 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  'sync-lauf.json': 'Merker "Sync-Lauf laeuft" (operations/lib/sync-lauf.mjs) - fluechtig, entsteht je Lauf neu',
+  'stand-datei/dienst-zustand.json': 'Entprellung der Stand-Datei (Fehllaeufe je Dienst) - der naechste Lauf baut sie neu auf',
+  'sekretaer/technik-alarm-zustand.json': 'Merker des Technik-Alarms (laufende Stoerungen, gemeldet) - schlimmstenfalls kommt ein Alarm doppelt',
   'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
   'entscheidungen.json': 'Antwort der KI auf eingang.json im Arbeitsordner desselben Laufs (entwuerfe-lokal.mjs) - danach wertlos',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
@@ -282,6 +287,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'google-antworten/zugang.json': 'Zugang zur Business Profile API - neu anmelden (npm run -s google-antworten -- --anmelden)',
   'sperren/storefront.lock': 'Sperre gegen gleichzeitige Storefront-Abrufe (bot-sperre.mjs) - fluechtig, entsteht je Lauf neu',
+  'ads-beobachtung/status.json': 'Tagesergebnis der Google-Ads-Beobachtung (ads-status.mjs) - der naechste Lauf schreibt es neu',
   'google-antworten/lauf.lock': 'Sperre gegen Doppelstart - entsteht je Lauf neu',
   sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
   fahrten: 'GPS-Fahrten, auf Mitarbeiter beziehbar: nach 90 Tagen geloescht, im Archiv lebten sie laenger - im Portal 365 Tage abrufbar',

@@ -661,7 +661,7 @@ const zugangOk = () => ({ zugang: { benutzer: 'buero@example.invalid', passwort:
 test('Postfach-Abgleich: erkennt gesendete Bestellmail und AB, schreibt Cache (600), ignoriert fremde Nummer und eigene Assistenten-Mail', async t => {
   const u = umgebung(t);
   const { sitzung, gesucht } = attrappe([
-    { kopf: kopf({ betreff: 'Bestellung TP050 – #1001 Strick – Testdiele', von: 'Testfirma <buero@teppich-paradies.example>', an: 'bestellung@lieferant-a.example' }) },
+    { kopf: kopf({ betreff: 'Bestellung KD050 – #1001 Testname – Testdiele', von: 'Testfirma <buero@teppich-paradies.example>', an: 'bestellung@lieferant-a.example' }) },
     { kopf: kopf({ betreff: 'Ihre Auftr.-Best. 555 KOM:#1001 Kunde', von: 'Vertrieb <auftrag@lieferant-a.example>', an: 'buero@teppich-paradies.example', datum: 'Sat, 06 Dec 2026 08:00:00 +0100' }) },
     { kopf: kopf({ betreff: 'Bestellung – #10011', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example' }) },
     { kopf: kopf({ betreff: 'Bestellung #1001', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example', id: '<eigene-1@example.invalid>' }) },
@@ -673,7 +673,7 @@ test('Postfach-Abgleich: erkennt gesendete Bestellmail und AB, schreibt Cache (6
   assert.equal(fs.statSync(postfachTrefferPfad(u.privat)).mode & 0o777, 0o600);
   assert.deepEqual(d.treffer['#1001'].map(x => [x.art, x.lieferant]), [['gesendet', 'A'], ['ab', 'A']]);
   assert.ok(gesucht.some(q => /^subject:1001 \(to:\(.*lieferant-a\.example.*\) OR cc:\(.*\) OR from:\(/.test(q) && / -in:drafts /.test(q) && /newer_than:60d/.test(q)), gesucht.join('\n'));
-  assert.doesNotMatch(JSON.stringify(d), /Strick|Testdiele|Kunde/, 'keine Betreffe im Cache');
+  assert.doesNotMatch(JSON.stringify(d), /Testname|Testdiele|Kunde/, 'keine Betreffe im Cache');
   // Ende zu Ende: der Vorschlag ist jetzt ein Hinweis.
   assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, true);
 });

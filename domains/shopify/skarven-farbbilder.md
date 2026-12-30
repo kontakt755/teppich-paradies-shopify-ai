@@ -1,10 +1,10 @@
 # Skarven Sockelleiste 60mm - Farbbilder vom Grosshaendler
 
-Stand 2026-09-09. Quelle: Grosshaendler Lieferant A, Artikel
-"Doellken S 60 TOP Kernsockelleisten". Einstieg z. B.
+Stand 2026-09-09. Quelle: Grosshaendler Lieferant A, Kernsockelleiste 60 mm
+(Artikelname in der privaten Ablage). Einstieg z. B.
 https://lieferant-a.example/de-DE/product/478364, der Farbwaehler dort fuehrt alle
-62 Werte. Die Suche findet den Artikel nur mit dem Begriff "S60"; "S 60 flex life"
-ergibt keinen Treffer. Die Suche laeuft clientseitig, also im Browser, die
+62 Werte. Die Suche findet den Artikel nur mit der Kurzbezeichnung der Linie, nicht mit
+dem vollen Namen. Die Suche laeuft clientseitig, also im Browser, die
 Detailseiten dann per curl.
 
 ## 1. Sind 62 Farben echt?
@@ -23,11 +23,11 @@ Jede Farbseite zeigt bis zu zwei Produktbilder:
   Lieferant A zeigt hier fuer "beige" eine gruene, fuer "lichtgrau" eine blaue und
   fuer "weiss-grau" eine mintfarbene Leiste. Diese Bilder gehoeren nicht zur
   benannten Farbe und duerfen nicht als Farbmuster verwendet werden.
-- **998xxx-8FXC-prod.JPG** (Alt-Text "Sockelleiste Doellken S 60 <Art.-Nr.>"):
+- **998xxx-8FXC-prod.JPG** (Alt-Text endet auf die Art.-Nr.):
   **farblich korrekt.** Gleicher Aufbau, gleicher Winkel, weisser Hintergrund.
   Das ist die Quelle, die wir verwenden.
 
-Erkennung im HTML: das `<img>` mit `alt="Sockelleiste Doellken S 60 ZUBSCHS60_xxxx"`.
+Erkennung im HTML: das `<img>`, dessen `alt` auf `ZUBSCHS60_xxxx` endet.
 Der Bildpfad steckt base64-kodiert in der intellishop.cloud-URL.
 
 ## 3. Was am 2026-09-09 uebernommen wurde
@@ -59,7 +59,7 @@ Variante gehaengt und vorher einzeln visuell gegengeprueft.
 ## 4. Was der Grosshaendler nicht liefert
 
 Fuer die uebrigen 45 Farben hat Lieferant A kein farbspezifisches Bild - dort steht
-nur das generische Serienfoto (660852) bzw. im Shop das Raumfoto S60.jpg:
+nur das generische Serienfoto (660852) bzw. im Shop das Raumfoto:
 
 Sommerbuche natur, Sommereiche Greige, Sommereiche Natur, Natural Place, Grant Oak Brown, Blond Limed Oak, Spirit Oak Silver, Island Oak Honey, Rustic Pine Warm, Chene Gris, Ahorn Natur, Grey Limed Oak, Scandinavian Pine, Esche Blond, Country Oak, Western Oak, Sommereiche, Scandinavian Country Pl., Bleached Ash, Eiche grau, Eiche Classic, pinie, Wild Oak, Calistoga Cream, Aruba, Calistoga Grey, Alba Oak Cottage, Tuscany Walnut, Honigeiche, Eiche Orient, Victoriaeiche, Diele Rustikal, Fruchtbaum Medium, Esche weiss, Goldeiche Rustikal, Light Classic Oak, Twist, Vintage Oak Grey, platinsilber, weiß, (5012) weiß (W), weiß-grau (WG), alumetallic, anthrazit, champagner
 
@@ -69,7 +69,7 @@ aus einer frueheren Quelle. Die restlichen 38 - fast alle Holzdekore - haben
 kein eigenes Bild. Das Theme zeigt sie deshalb als Namenskachel mit dem Hinweis
 auf die kostenlose Musterbestellung, nicht mit einem fremden Foto.
 
-Fuer Feldwin (Doellken Cubu flex life 40/60/80/100 und XL) fuehrt Lieferant A
+Fuer Feldwin (40/60/80/100 und XL) fuehrt Lieferant A
 ueberhaupt nur ein Bild je Hoehe - die technische Zeichnung. Dort ist vom
 Grosshaendler nichts zu holen.
 
@@ -120,16 +120,16 @@ liegen weiterhin unter `https://media.lieferant-a.example/original/<nummer>-8FXC
 ## 7. Dekorbilder vom Hersteller (2026-09-09)
 
 Fuer die 38 Holzdekore ohne Lieferant-A-Foto liefert der Hersteller selbst ein
-Dekormuster: Die Produktseite "S 60 flex life Top" auf doellken-profiles.com
+Dekormuster: Die Produktseite der Linie auf der Herstellerseite
 listet je Dekor ein Bild (915 x 355 px) mit Nummer und Name als Bildunterschrift.
 Zwei Nummern (2487, 2976) stehen dort nicht, wohl aber mit Name auf der Seite
-der Linie "EP 60/13 flex life"; die Datei liegt im selben Ordner. Alle 38 wurden
+einer Schwesterlinie; die Datei liegt im selben Ordner. Alle 38 wurden
 als Kontaktbogen gesichtet (Holzton und Name passen), per `productCreateMedia`
 (originalSource = Hersteller-URL) angelegt und per `productVariantsBulkUpdate`
 der Variante mit derselben Nummer im SKU-Suffix zugeordnet. Alt-Text:
 "Skarven Sockelleiste 60mm in <Farbe> (Dekor <Nr>)".
 
-**Nicht uebernommen:** die Unifarben. Doellkens Datei `dekore/1245.jpg`
+**Nicht uebernommen:** die Unifarben. Die Herstellerdatei `dekore/1245.jpg`
 ("szampański") zeigt ein Olivgrau (#676656), kein Champagner - die Datei ist
 beim Hersteller falsch. Die 7 Unifarb-Kacheln (RAL-Hex) bleiben deshalb.
 
@@ -150,7 +150,7 @@ beim Hersteller falsch. Die 7 Unifarb-Kacheln (RAL-Hex) bleiben deshalb.
 | 2447 | Calistoga Grau | ZUBSCHS60_2447 | /fileadmin/dekorfinder/dekore/alle_produkte/2447.jpg | 2447 calistoga grey | 73590395994446 |
 | 2449 | Aruba | ZUBSCHS60_2449 | /fileadmin/dekorfinder/dekore/alle_produkte/2449.jpg | 2449 aruba | 73590396027214 |
 | 2452 | Calistoga Creme | ZUBSCHS60_2452 | /fileadmin/dekorfinder/dekore/alle_produkte/2452.jpg | 2452 calistoga cream | 73590396059982 |
-| 2487 | Wildeiche | ZUBSCHS60_2487 | /fileadmin/dekorfinder/dekore/2487.jpg | 2487 wild oak (Seite EP 60/13 flex life) | 73590396092750 |
+| 2487 | Wildeiche | ZUBSCHS60_2487 | /fileadmin/dekorfinder/dekore/2487.jpg | 2487 wild oak (Seite der Schwesterlinie) | 73590396092750 |
 | 2491 | Pinie | ZUBSCHS60_2491 | /fileadmin/dekorfinder/dekore/alle_produkte/2491.jpg | 2491 pinie weiß | 73590396125518 |
 | 2493 | Eiche Klassik | ZUBSCHS60_2493 | /fileadmin/dekorfinder/dekore/alle_produkte/2493.jpg | 2493 eiche classic | 73590396158286 |
 | 2495 | Eiche Grau | ZUBSCHS60_2495 | /fileadmin/dekorfinder/dekore/alle_produkte/2495.jpg | 2495 eiche grau | 73590396191054 |
@@ -166,7 +166,7 @@ beim Hersteller falsch. Die 7 Unifarb-Kacheln (RAL-Hex) bleiben deshalb.
 | 2660 | Chene Gris | ZUBSCHS60_2660 | /fileadmin/dekorfinder/dekore/alle_produkte/2660.jpg | 2660 chene gris | 73590396518734 |
 | 2698 | Kiefer Rustikal Warm | ZUBSCHS60_2698 | /fileadmin/dekorfinder/dekore/alle_produkte/2698.jpg | 2698 rustic pine warm | 73590396551502 |
 | 2813 | Island Eiche Honig | ZUBSCHS60_2813 | /fileadmin/dekorfinder/dekore/alle_produkte/2813.jpg | 2813 island oak honey | 73590396584270 |
-| 2976 | Spirit Eiche Silber | ZUBSCHS60_2976 | /fileadmin/dekorfinder/dekore/2976.jpg | 2976 spirit oak silver (Seite EP 60/13 flex life) | 73590396617038 |
+| 2976 | Spirit Eiche Silber | ZUBSCHS60_2976 | /fileadmin/dekorfinder/dekore/2976.jpg | 2976 spirit oak silver (Seite der Schwesterlinie) | 73590396617038 |
 | 2989 | Eiche Blond Gekalkt | ZUBSCHS60_2989 | /fileadmin/dekorfinder/dekore/alle_produkte/2989.jpg | 2989 blond limed oak | 73590396649806 |
 | 3101 | Grant Eiche Braun | ZUBSCHS60_3101 | /fileadmin/dekorfinder/dekore/alle_produkte/3101.jpg | 3101 grant oak brown | 73590396682574 |
 | 3483 | Natural Place | ZUBSCHS60_3483 | /fileadmin/dekorfinder/dekore/alle_produkte/3483.jpg | 3483 natural place | 73590396715342 |

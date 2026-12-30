@@ -36,7 +36,27 @@ function warnungHtml(w) {
   return `${ampelPlakette(w.stufe, w.wort, { titel: w.titel })}${auch}`;
 }
 
-export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false, stornos = null, warnungFuer = null } = {}) {
+/**
+ * Bestell-Ampel (operations/lib/bestell-ampel.mjs, nur Inhaber): nur, was vom Normalfall abweicht - rot, gelb oder nicht
+ * berechenbar. Eine unauffaellige Bestellung bekommt keine Zeile, eine nicht gerechnete schon.
+ */
+function gewinnHtml(g, geladen) {
+  // Ohne Ergebnis (z. B. noch nicht bezahlt) nie wie "unauffaellig" aussehen lassen.
+  if (!g) return geladen ? '<p class="muted">Gewinn noch nicht geprüft</p>' : '';
+  if (!g.stufe && !g.unbekannt) return '';
+  return g.stufe ? `<p>${ampelPlakette(g.stufe, g.wort)} <span class="muted">${esc(g.titel)}</span></p>` : `<p class="muted" title="${esc(g.titel)}">${esc(g.wort)}</p>`;
+}
+
+/** Rotes und Gelbes, das unter den ersten Zeilen verschwindet: eine Zeile mit den Nummern. */
+function gewinnVerdeckt(zeilen, ampel) {
+  const weitere = zeilen.map(a => ampel.get(a.zeile.orderId)).filter(g => g?.stufe);
+  if (!weitere.length) return '';
+  const stufe = weitere.some(g => g.stufe === 'rot') ? 'rot' : 'gelb';
+  return `<p>${ampelPlakette(stufe, stufe === 'rot' ? 'Weitere mit Verlust oder wenig Gewinn' : 'Weitere mit wenig Gewinn')} ${esc(weitere.map(g => g.name).join(', '))}</p>`;
+}
+
+export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false, stornos = null, warnungFuer = null, gewinn = null } = {}) {
+  const ampel = new Map((gewinn?.verfuegbar ? gewinn.bestellungen : []).map(g => [g.orderId, g]));
   const arbeit = shopBestellarbeit(daten, { lieferantName, stornos, warnungFuer });
   // Hauptknopf auf der ersten Zeile, bei der wir dran sind (Rundgang 29.10., T4) - nicht auf
   // einer Bestellung, die nur auf den Lieferanten wartet.
@@ -56,14 +76,14 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName, o
       : z.zahlungsstatus === 'AUTHORIZED' ? 'Zahlung autorisiert' : 'Zahlung prüfen';
     return `<div class="heute-bestellzeile"><div><strong>${esc(z.kundenname || 'Kunde nicht hinterlegt')} · ${esc(z.orderName || 'Bestellung')}</strong>
       <p>Bestellwert ${wert}${zahlung ? ` · <span class="wait-warn">${esc(zahlung)}</span>` : ''} · ${esc(alter)}${a.gemischt ? ' · mit Mustern' : ''}</p>
-      <p>${a.warnung ? `${warnungHtml(a.warnung)} ` : `${esc(a.stand)} · `}${esc(weiterText(a))}${wege(a)}</p></div>
+      <p>${a.warnung ? `${warnungHtml(a.warnung)} ` : `${esc(a.stand)} · `}${esc(weiterText(a))}${wege(a)}</p>${gewinnHtml(ampel.get(z.orderId), Boolean(gewinn?.verfuegbar))}</div>
       <a class="btn btn-sm${!lesend && i === erste ? ' btn-primary' : ''}" href="${esc(ziel)}">${lesend || a.wartet ? 'Bestellung ansehen' : 'Bestellung bearbeiten'}</a></div>`;
   };
   return `<section class="heute-geschaeft" aria-labelledby="heuteWarenbestellungen"><div class="heute-geschaeft-kopf">
     <h2 id="heuteWarenbestellungen">Warenbestellungen${ohneZahl || arbeit.offen === null ? '' : ` · ${arbeit.offen}`}</h2>
     <p>Offene Warenaufträge mit nächstem Schritt. Bestellwert inklusive Versand und gegebenenfalls auch Muster.</p></div>
     ${!arbeit.verfuegbar ? `<p class="${arbeit.laedt ? 'muted' : 'notice warn'}" role="status">${esc(arbeit.hinweis)}</p>`
-      : arbeit.zeilen.length ? arbeit.zeilen.slice(0, SICHTBAR).map(zeile).join('')
+      : arbeit.zeilen.length ? arbeit.zeilen.slice(0, SICHTBAR).map(zeile).join('') + gewinnVerdeckt(arbeit.zeilen.slice(SICHTBAR), ampel)
         : '<p class="muted">Keine offene Warenarbeit im geladenen Bestellstand.</p>'}
     <p><a class="btn btn-sm" href="${ALLE}">Alle Warenbestellungen ansehen${arbeit.offen > SICHTBAR ? ` · ${arbeit.offen - SICHTBAR} weitere in Arbeit` : ''} →</a></p></section>`;
 }

@@ -11,7 +11,7 @@ Merchant Center) – was nur dort prüfbar ist, steht getrennt in Abschnitt 3.
 
 | # | Befund | Wirkung auf Google Ads |
 |---|---|---|
-| 1 | Es gibt keinen belegten Kauf-Datenstrom. Seit Februar 3 Bestellungen (0,00 €, 5,99 €, 0,00 €), seit dem 25.02. keine mit Warenwert. In 90 Tagen 5.258 Sitzungen, 40 mit Warenkorb, 15 im Checkout, 0 abgeschlossen. Welche Pixel GA4/Ads bedienen, ist per API nicht lesbar. | hoch – Gebotsstrategien auf Conversions haben keine Datenbasis |
+| 1 | Es gibt keinen belegten Kauf-Datenstrom. Seit Februar nur Test- und Musterbestellungen. In 90 Tagen mehrere tausend Sitzungen, wenige mit Warenkorb, kein abgeschlossener Kauf. Welche Pixel GA4/Ads bedienen, ist per API nicht lesbar. | hoch – Gebotsstrategien auf Conversions haben keine Datenbasis |
 | 2 | Alle 225 Produkte im Kanal Google & YouTube stehen auf `awaiting_review`, keines auf `approved` oder `published`; die App liefert kein Produkt-Feedback. | blockierend – ohne freigegebene Artikel keine Shopping-/PMax-Produktanzeigen |
 | 3 | 225 von 225 Kanalprodukten ohne GTIN/Barcode und ohne Kennzeichnung „benutzerdefiniertes Produkt". | hoch – Warnung „fehlende Kennzeichnung", eingeschränkte Auslieferung |
 | 4 | 8 SKUs doppelt vergeben (16 Klickvinyl-Produkte, 15 davon im Kanal); 41 Klebevinyl ohne SKU. | mittel – Duplikate, keine MPN |
@@ -47,7 +47,7 @@ weitergibt. Die Lead-Ereignisse wirken nur, wenn ein Custom Pixel sie abonniert
 | `appInstallations` | verweigert |
 | Vertriebskanäle | Onlineshop, Shop, Point of Sale, **Google & YouTube** – die Google-App ist installiert |
 | Shop | Währung EUR, Sprache `de` (einzige, primär), Markt Deutschland – Feed-Sprache und Zielland passen |
-| Bestellungen gesamt | 3: 16.02. 0,00 €, 25.02. 5,99 €, 25.08. 0,00 € (drei Muster) |
+| Bestellungen gesamt | nur Test- und Musterbestellungen |
 
 Der letzte Laufzeitbeleg bleibt der öffentliche Test vom 12.08.
 (`docs/archiv/2026/TRACKING_REPORT.md`): nach Zustimmung ein App-Pixel und ein Custom Pixel, vor
@@ -60,9 +60,9 @@ Zustimmung keine Google-Endpunkte.
 | GA4-Property erstellt | – | unbekannt | GA4, Kanal Google & YouTube |
 | Verknüpfung mit Google Ads | – | unbekannt | GA4 → Produktverknüpfungen, Google Ads |
 | `view_item` | `product_viewed` über App-Pixel | technisch erwartet, nicht belegt | GA4-DebugView |
-| `add_to_cart` | `product_added_to_cart` über App-Pixel | Shopify zählt 40 Sitzungen mit Warenkorb – die eigenen Kaufblöcke (`/cart/add.js`) werden also als Warenkorbereignis erkannt; Weitergabe an GA4 nicht belegt | GA4-DebugView |
-| `begin_checkout` | `checkout_started` | 15 Sitzungen erreichten den Checkout; Weitergabe nicht belegt | GA4-DebugView |
-| `purchase` | `checkout_completed` | höchstens einmal mit Wert > 0 möglich gewesen (5,99 € am 25.02.) | Testkauf |
+| `add_to_cart` | `product_added_to_cart` über App-Pixel | Shopify zählt Sitzungen mit Warenkorb – die eigenen Kaufblöcke (`/cart/add.js`) werden also als Warenkorbereignis erkannt; Weitergabe an GA4 nicht belegt | GA4-DebugView |
+| `begin_checkout` | `checkout_started` | einzelne Sitzungen erreichten den Checkout; Weitergabe nicht belegt | GA4-DebugView |
+| `purchase` | `checkout_completed` | höchstens einmal mit Wert > 0 möglich gewesen (Testbestellung) | Testkauf |
 | `tp_lead_*` | Theme → Custom Pixel | Theme veröffentlicht; ob ein Pixel abonniert, nicht belegt | Kundenereignisse, GA4-Echtzeit |
 
 Doppelzählung droht, wenn GA4 zugleich über die Google-&-YouTube-App und über ein
@@ -109,8 +109,7 @@ Einordnung:
   dynamisches Remarketing unbrauchbar. Vor dem Einschalten klären.
 - `view_item` bei Rollenware trägt nur den €/m²-Grundpreis – für wertbasierte
   Zielgruppen ungeeignet, für Conversions unerheblich.
-- **Musterbestellungen** lösen ein `purchase` mit 0 € aus (die Bestellung vom
-  25.08. ist eine). Ist „Kauf" in Google Ads die primäre Conversion, zählen Muster
+- **Musterbestellungen** lösen ein `purchase` mit 0 € aus. Ist „Kauf" in Google Ads die primäre Conversion, zählen Muster
   als Conversion ohne Wert und verzerren die Gebote. Muster gehören in eine
   eigene, sekundäre Conversion.
 

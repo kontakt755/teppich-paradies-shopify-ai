@@ -151,7 +151,9 @@ function erzeugteDateien() {
 }
 
 function kopieFuellen(quelle, ziel) {
-  for (const n of NUR_LESEN) if (fs.existsSync(path.join(quelle, n))) fs.symlinkSync(path.join(quelle, n), path.join(ziel, n));
+  // Neueste Belegsammlung: ohne sie sind Gewinnansicht und Bestell-Ampel in der Kopie leer.
+  const belege = fs.existsSync(quelle) ? fs.readdirSync(quelle).filter(n => /^rentabilitaet-\d{4}-\d{2}-\d{2}$/.test(n) && fs.existsSync(path.join(quelle, n, 'belege-daten.json'))).sort().slice(-1) : [];
+  for (const n of [...NUR_LESEN, ...belege]) if (fs.existsSync(path.join(quelle, n))) fs.symlinkSync(path.join(quelle, n), path.join(ziel, n));
   for (const n of KOPIEREN) {
     if (!fs.existsSync(path.join(quelle, n))) continue;
     eintragKopieren(quelle, ziel, n); // bricht ab, wenn die Kopie einen Link enthielte

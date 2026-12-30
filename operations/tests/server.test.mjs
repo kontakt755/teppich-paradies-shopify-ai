@@ -16,8 +16,8 @@ function frischerSpeicher() {
 }
 
 /** Startet den Server auf Port 0. Wird per t.after() immer geschlossen. */
-async function starte(t, { rolle = 'leitung', speicher = frischerSpeicher() } = {}) {
-  const handler = erzeugeHandler({ daten: daten(), quelle, rolle, speicher });
+async function starte(t, { rolle = 'leitung', speicher = frischerSpeicher(), quellDaten = daten() } = {}) {
+  const handler = erzeugeHandler({ daten: quellDaten, quelle, rolle, speicher });
   const server = createServer(handler);
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   t.after(() => new Promise(ok => server.close(ok)));
@@ -233,4 +233,13 @@ test('gleicheHerkunft prueft Host und Origin', () => {
   assert.ok(gleicheHerkunft({ headers: { host: 'localhost:8123', origin: 'http://localhost:8123' } }));
   assert.ok(!gleicheHerkunft({ headers: { host: 'teppich-paradies.net' } }));
   assert.ok(!gleicheHerkunft({ headers: { host: '127.0.0.1:8123', origin: 'https://boese.example' } }));
+});
+
+test('Auftrag lesen: Lieferant aus der Liste im Export, nicht nur aus der festen Liste', async t => {
+  const id = 'gid://shopify/Metaobject/999';
+  const d = structuredClone(daten());
+  const v = d.orders.find(o => o.name === '#T1').lineItems.nodes[0].variant;
+  v.metafields = { nodes: [{ namespace: 'einkauf', key: 'lieferant', value: id }] };
+  const s = await starte(t, { quellDaten: { ...d, lieferanten: [{ id, kuerzel: 'X' }] } });
+  assert.equal((await s.ruf('/api/auftrag/%23T1')).body.positionen[0].lieferant, 'X');
 });

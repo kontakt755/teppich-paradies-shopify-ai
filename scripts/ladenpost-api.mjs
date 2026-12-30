@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { AKTIONEN, ladenSchriebAn, andererPlatzText, platzVon, selbst, werText, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { AKTIONEN, ladenSchriebAn, andererPlatzText, platzVon, selbst, werText, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, fremderTermin, RUECKGAENGIG_MS, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { erzeugeVorschlag, kiSchalter, VorschlagGesperrt } from '../operations/lib/ladenpost-ki.mjs';
 import { alleLieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
@@ -54,6 +54,9 @@ const SENDEN_HAUPT_MS = 5_000;
  * ausser die Mail stand nachweislich in der rechten Spalte (`gezeigt`, P3-b).
  */
 const AUSSEN_VORLAUF_MS = 60_000;
+const BESTELLDATEN_FEHLEN = 'Die Bestelldaten sind gerade nicht lesbar. Deshalb ist unklar, zu welchem Kunden diese Bestellmail gehört.';
+// Der Ausweg, solange die Bestelldaten fehlen: Einsortieren prueft keinen Vorgang und geht weiter (Pruefung PR 3582).
+const BESTELLDATEN_AUSWEG = 'Über „In Ordner legen“ kannst du die Mail trotzdem einsortieren.';
 const NOCH_NICHT = 'Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.';
 const berlin = (d, o) => d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', ...o });
 /** "um 10:01 Uhr", an einem anderen Tag "am 22.12. um 10:01 Uhr". */
@@ -134,6 +137,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   // gezeigten Stand gilt nur fuer Mails, die dort fehlten (Gegenpruefung P3-b). Nur Arbeitsspeicher; fehlt der Eintrag
   // (Neustart), fragt es lieber einmal zu viel.
   const gezeigt = new Map();
+  // Kennung -> eben hier in den Papierkorb gelegte Mail, fuer "Rückgängig" (nur Arbeitsspeicher, siehe ausDemKorb).
+  const korbRueck = new Map();
   let versandNr = 0;
   const versandAn = new Map(); // Kundenadresse -> Map(Sendekennung -> wer), je laufender Mail, bis sie im Vorgang steht
   // Kundenadresse -> Map(Name und Platz -> { wer, platz, seit, bis }): wer gerade eine Mail an diesen Kunden schreibt. Nur
@@ -272,7 +277,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     // Bestellmail des Shops, deren Bestellung nicht zugeordnet werden konnte, weil die Bestelldaten fehlen oder beschaedigt
     // sind (nicht: "Kunde nicht gefunden"). Dann ist unbekannt, wessen Vorgang es ist (Pruefung PR 3574, P3-1).
     const nummer = !a && !lieferant && vomShop ? /#\d{3,6}\b/.exec(betreff || '')?.[0] : null;
-    const bestelldatenFehlen = Boolean(nummer) && api.kundenSuche({ q: nummer })?.verfuegbar === false;
+    // Ein gueltiger, aber leerer Export zaehlt genauso: er kennt keine Bestellung, also auch nicht diese (Pruefung PR 3575).
+    const suche = nummer ? api.kundenSuche({ q: nummer }) : null;
+    const bestelldatenFehlen = Boolean(nummer) && (suche?.verfuegbar === false || suche?.ohneBestellungen === true);
     return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null, bestelldatenFehlen };
   }
 
@@ -521,17 +528,57 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
    * "Ist angekommen" / "Nicht angekommen" zu einem unklaren Versand: erst dann hoert die Rueckfrage auf. Angekommen zaehlt
    * wie gesendet (Warten auf Kunde; eine spaetere Kundenmail bleibt offen), nicht angekommen nimmt nur den Vermerk weg.
    */
-  async function versandKlaeren({ id, ohneMail, aktion, wer, platz = null }) {
+  async function versandKlaeren({ id, ohneMail, aktion, wer, platz = null, bestaetigt = null }) {
     if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
     const adresse = id ? (await werIst(id)).adresse : String(ohneMail || '').toLowerCase();
     // Ab hier ohne await: erst pruefen, dann schreiben.
     const offen = adresse ? unklareVersande().filter(u => u.adresse === adresse) : [];
     if (!offen.length) throw new ApiError(409, 'Dazu ist kein unklarer Versand mehr offen. Bitte die Seite neu laden.');
     const angekommen = aktion === 'versand-angekommen';
+    // Der Rueckruf eines Kollegen wird dabei zu "Warten auf Kunde": erst nach ausdruecklichem Ja (CC-RUNDGANG, Punkt 9).
+    const alle = leseVorgaenge(vorgaengePfad(dir()));
+    const termin = angekommen && Object.hasOwn(alle, adresse) ? fremderTermin(alle[adresse], { wer, platz }) : null;
+    if (termin && bestaetigt !== termin.id) throw new ApiError(409, `Für den ${termin.am.split('-').reverse().slice(0, 2).join('.')}. ist ${termin.rueckruf ? 'ein Rückruf' : '„Wieder melden“'} vorgemerkt (${termin.wer}). Mit „Ist angekommen“ steht der Kunde stattdessen unter „Warten auf Kunde“.`, { rueckruf: termin.id });
     eigene(() => klaereBegonnen(versandPfad(dir()), offen.map(u => u.sendeId), { angekommen }));
     const zuletzt = offen.map(u => u.am).sort().at(-1);
     eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text: offen.map(u => `${u.wer} ${zeitText(u.am, now())}`).join(', '), wer, platz, personen: personen(), gesehen: zuletzt, jetzt: now() }));
     return vorgangFuer(adresse);
+  }
+
+  /**
+   * "Rückgängig" nach dem Papierkorb: legt genau die eine Mail zurueck, die dieser Platz eben selbst weggeworfen hat. Die
+   * Kennung kommt vom Server und gilt einmal, hoechstens RUECKGAENGIG_MS; nach einer Stoerung laeuft die Frist neu. Galt das Wegwerfen als "Erledigt", geht auch das
+   * zurueck - aber nur, wenn seitdem niemand etwas eingetragen hat (nimmZurueck); sonst bleibt der Stand des Kollegen.
+   */
+  async function ausDemKorb(z, { korb, wer, platz }) {
+    const k = korbRueck.get(String(korb || ''));
+    if (!k || now() - (k.versuchtAm || k.am) > RUECKGAENGIG_MS || (k.wer ? !selbst(k, wer, platz) : k.platz !== platz)) throw new ApiError(400, 'Das lässt sich nicht mehr rückgängig machen. Liegt die Mail noch im Papierkorb, kannst du sie dort mit „In Ordner legen …“ zurückholen.');
+    korbRueck.delete(korb);
+    let r;
+    try { r = await hole(() => schreiben.verschiebe(z, { id: k.id, ziel: k.von })); } catch (e) {
+      // Ging beim ersten Versuch nur die Bestaetigung verloren, ist die Mail laengst zurueck. Dann wird nur noch der Stand
+      // nachgezogen; wo sie liegt, wird nicht behauptet (`nach` leer).
+      if (!k.versuchtAm || !/^Diese Mail /.test(e.message)) {
+        korbRueck.set(korb, e.status === 503 ? { ...k, versuchtAm: now() } : k);
+        throw e;
+      }
+      r = { nach: null, art: null };
+    }
+    let standBleibt = false;
+    if (k.erledigt) try {
+      nimmZurueck(vorgaengePfad(dir()), { liste: [k.erledigt], wer, platz, jetzt: k.am });
+      // Aeltere offene Mails kennt nur dieser Vermerk (merkeAntworten); ein Abruf dazwischen hat ihn weggenommen.
+      if (k.antwortAm) merkeAntworten(vorgaengePfad(dir()), new Map([[k.erledigt.adresse, k.antwortAm]]), { anlegen: true });
+    } catch { standBleibt = true; }
+    uebersichtVeraltet(k.id);
+    return { nach: r.nach, art: r.art, zurueck: true, ...(standBleibt ? { standBleibt } : {}) };
+  }
+  /** Nach dem Verschieben soll der naechste Abruf der Uebersicht den neuen Ordner sehen. */
+  function uebersichtVeraltet(id) {
+    ordnerCache = null;
+    bekannt.delete(id);
+    indexNr += 1;
+    index = null;
   }
 
   function signatur() {
@@ -680,7 +727,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), abwesend: abwesenheiten, hinweise, stand: am.toISOString() };
     },
 
-    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, platz: platzRoh = null, an = null, nachfassenAm = null, gesehen = null, klick = null } = {}) {
+    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, platz: platzRoh = null, an = null, nachfassenAm = null, gesehen = null, klick = null, bestaetigt = null } = {}) {
       const z = zugang();
       const platz = platzVon(platzRoh);
       if (aktion === 'rueckgaengig') {
@@ -689,7 +736,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       }
       if (liste) return abhaken(z, { liste, aktion, wer, platz });
       if (['gesendet', 'weitergeleitet', 'versand-unklar'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
-      if (KLAEREN.has(aktion)) return versandKlaeren({ id, ohneMail, aktion, wer, platz });
+      if (KLAEREN.has(aktion)) return versandKlaeren({ id, ohneMail, aktion, wer, platz, bestaetigt });
       // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.
       if (!id && ohneMail) {
         const key = String(ohneMail).toLowerCase();
@@ -708,7 +755,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       }
       if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
       if (aktion === 'uebergeben' && abwesendHeute().heute.has(an)) throw new ApiError(400, `${an} ist bis ${abwesendHeute().heute.get(an).split('-').reverse().slice(0, 2).join('.')}. nicht da. Bitte jemand anderen wählen.`);
-      const { adresse, lieferant } = await werIst(id);
+      const { adresse, lieferant, bestelldatenFehlen } = await werIst(id);
+      // Wie beim Papierkorb: ohne Bestelldaten ist unklar, zu welchem Kunden die Bestellmail gehoert. Sonst landete der
+      // Eintrag beim Shop-Absender und eine Uebernahme durch einen Kollegen bliebe ungeprueft (Pruefung PR 3575).
+      if (bestelldatenFehlen) throw new ApiError(503, `${BESTELLDATEN_FEHLEN} Es ist nichts eingetragen. ${BESTELLDATEN_AUSWEG} Bitte dem Inhaber Bescheid geben.`);
       if (aktion === 'nachfassen') {
         await indexStand(z);
         // Ein Tag fuer "Wieder melden" verdeckte bis dahin eine Kundenmail, die der Klickende nicht gesehen hat (Weg 15b).
@@ -727,8 +777,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { ok: true };
     },
 
-    async verschieben({ id, ziel, wer = null, platz = null, klick = null } = {}) {
+    async verschieben({ id, ziel, wer = null, platz = null, klick = null, aktion = null, korb = null } = {}) {
       const z = zugang();
+      if (aktion === 'rueckgaengig') return ausDemKorb(z, { korb, wer, platz: platzVon(platz) });
       // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
       let ohneUebersicht = false;
       if (!index) await indexHolen(z).catch(() => { ohneUebersicht = true; });
@@ -766,7 +817,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           const nichtLesbar = new ApiError(503, 'Zu welchem Kunden die Mail gehört, ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte gleich noch einmal versuchen.');
           // Fehlen die Bestelldaten, gilt das wie ein Lesefehler, aber nur fuer Bestellmails (mit Bestellnummer): andere
           // Mails des Shop-Absenders bleiben mit einem Klick wegzuwerfen (keine Dauersperre wie vor PR 3565).
-          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, 'Die Bestelldaten sind gerade nicht lesbar. Deshalb ist unklar, zu welchem Kunden diese Bestellmail gehört. Die Mail ist noch nicht verschoben. Bitte dem Inhaber Bescheid geben.'); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
+          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, `${BESTELLDATEN_FEHLEN} Die Mail ist noch nicht verschoben. ${BESTELLDATEN_AUSWEG} Bitte dem Inhaber Bescheid geben.`); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
         } else schluessel = eintrag.adresse;
       }
       const wieErledigt = () => {
@@ -787,6 +838,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Weggeworfen: liegt vom Kunden keine andere offene Mail mehr da, steht er unter "Erledigt" (wer, wann). Sonst bleibt
       // er offen wie bisher (es kann noch eine aeltere Frage offen sein).
       let erledigt = false;
+      let eintragWeg = null;
+      let antwortAm = null;
       if (wartet && r.art === 'papierkorb') {
         const andere = (index?.mails || []).filter(m => m.adresse === eintrag.adresse && m.id !== id);
         const zuletzt = andere.filter(m => m.vonUns).map(m => m.am).sort().at(-1) || '';
@@ -795,14 +848,17 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const alle = leseVorgaenge(vorgaengePfad(dir()));
         const hand = Object.hasOwn(alle, eintrag.adresse) ? alle[eintrag.adresse].stand : null;
         const ungesehen = m => Boolean(hand?.gesehen) && Date.parse(m.am) > Date.parse(hand.gesehen) && Date.parse(m.am) <= Date.parse(hand.am) && (!zuletzt || Date.parse(zuletzt) <= Date.parse(hand.am) + 120_000);
-        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), klick, jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
+        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { antwortAm = alle[eintrag.adresse]?.antwortAm || null; const v = setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), klick, jetzt: now() }); erledigt = true; eintragWeg = { adresse: eintrag.adresse, eintrag: v.eintraege.at(-1).id }; } catch { /* die Mail ist trotzdem verschoben */ }
       }
-      // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
-      ordnerCache = null;
-      bekannt.delete(id);
-      indexNr += 1;
-      index = null;
-      return { ...r, offen, ...(erledigt ? { erledigt } : {}) };
+      uebersichtVeraltet(id);
+      // Ohne neue Kennung vom Mailserver gibt es kein "Rückgängig": welche Mail es war, wird nie geraten.
+      let rueck = null;
+      if (r.art === 'papierkorb' && r.id && r.von) {
+        rueck = crypto.randomBytes(12).toString('hex');
+        korbRueck.set(rueck, { id: r.id, von: r.von, wer: wer || null, platz: platzVon(platz), am: now(), erledigt: eintragWeg, antwortAm });
+        if (korbRueck.size > GEMERKT_MAX) korbRueck.delete(korbRueck.keys().next().value);
+      }
+      return { nach: r.nach, art: r.art, offen, ...(erledigt ? { erledigt } : {}), ...(rueck ? { rueck } : {}) };
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
@@ -887,6 +943,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           // fuer die verschobene Mail (gleiche Message-ID, neue Kennung).
           const frueher = Object.values(roh).flat().filter(x => !x.begonnen && (x.antwortAuf === String(id) || (mid && x.mid === mid)) && x.sendeId !== sendeId).sort((x, y) => String(x.am).localeCompare(String(y.am))).at(-1);
           if (frueher) fragen.push({ schluessel: `vermerkt:${id}:${frueher.am}`, text: `Auf diese Mail ist ${zeitText(frueher.am, now())} schon eine Antwort rausgegangen (${frueher.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : frueher.wer}). Im Postfach fehlt nur das Kennzeichen „Beantwortet“.`, mitMail: true });
+        }
+        // Unklarer Versand auf dieselbe Mail an eine andere Adresse: rueckfragen() kennt nur die Empfaenger dieser Mail
+        // (Pruefung PR 3575, P3-a). Gleicher Schluessel wie dort, damit eine Bestaetigung fuer beide Wege gilt.
+        if (antwort) {
+          for (const u of unklareVersande().filter(x => !ziele.includes(x.adresse) && (x.antwortAuf === String(id) || (mid && x.mid === mid)))) {
+            const schl = `unklar:${u.adresse}:${u.sendeId}`;
+            if (!fragen.some(f => f.schluessel === schl)) fragen.push({ schluessel: schl, text: unklarText(u) });
+          }
         }
         // Weiterleiten wie Antworten: hat ein anderer (auch derselbe Name an einem anderen Platz) seit dem gezeigten Stand
         // eine Mail dieses Kunden weitergeleitet, fragt es mit Name und Uhrzeit (sonst gingen zwei Mails an den Dritten).

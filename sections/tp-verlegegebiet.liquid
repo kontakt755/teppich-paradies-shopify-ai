@@ -105,6 +105,7 @@
     data-basis="{{ settings.tp_vs_radius_basis }}"
     data-mitte="{{ settings.tp_vs_radius_mitte }}"
     data-schwelle="{{ settings.tp_vs_schwelle }}"
+    data-ware="{% render 'tp-vs-ware' %}"
     data-preis-nah="{{ settings.tp_vs_anfahrt_nah | escape | replace: ' €', '&nbsp;€' }}"
     data-preis-mitte="{{ settings.tp_vs_anfahrt_mitte | escape | replace: ' €', '&nbsp;€' }}"
     data-preis-fern="{{ settings.tp_vs_anfahrt_fern | escape | replace: ' €', '&nbsp;€' }}"
@@ -205,15 +206,15 @@
     <ul class="tp-vg__stufen tp-vg__stufen--zonen" role="list">
       <li class="tp-vg__stufe">
         <span class="tp-vg__stufe-marke">Bis {{ settings.tp_vs_radius_basis }} km</span>
-        <span class="tp-vg__stufe-text">Ab {{ settings.tp_vs_schwelle }} € Warenwert Lieferung und lose Verlegung kostenlos. Darunter Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_nah | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} (mind. {{ settings.tp_vs_lose_mindest | escape | replace: ' €', '&nbsp;€' }} je Auftrag).{% if section.settings.aktionshinweis %} Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.{% endif %}</span>
+        <span class="tp-vg__stufe-text">Ab {{ settings.tp_vs_schwelle }}&nbsp;€ {% render 'tp-vs-ware' %}, ohne Aktionsware: Lieferung und lose Verlegung kostenlos. Darunter Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_nah | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} (mind. {{ settings.tp_vs_lose_mindest | escape | replace: ' €', '&nbsp;€' }} je Auftrag).{% if section.settings.aktionshinweis %} Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.{% endif %}</span>
       </li>
       <li class="tp-vg__stufe">
         <span class="tp-vg__stufe-marke">Bis {{ settings.tp_vs_radius_mitte }} km</span>
-        <span class="tp-vg__stufe-text">Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_mitte | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} – auch ab {{ settings.tp_vs_schwelle }} € Warenwert.</span>
+        <span class="tp-vg__stufe-text">Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_mitte | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} – auch ab {{ settings.tp_vs_schwelle }}&nbsp;€ Einkaufswert.</span>
       </li>
       <li class="tp-vg__stufe">
         <span class="tp-vg__stufe-marke">Bis {{ vg_pruef_radius }} km</span>
-        <span class="tp-vg__stufe-text">Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_fern | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} – auch ab {{ settings.tp_vs_schwelle }} € Warenwert.</span>
+        <span class="tp-vg__stufe-text">Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_fern | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} – auch ab {{ settings.tp_vs_schwelle }}&nbsp;€ Einkaufswert.</span>
       </li>
       <li class="tp-vg__stufe">
         <span class="tp-vg__stufe-marke">Weiter entfernt</span>
@@ -370,13 +371,19 @@
       if page.handle == 'liefer-verlegeservice' and vg_lose > 0
         assign vg_preise = true
       endif
+      # Jede Verlegeseite meldet ihre eigene Leistung mit eigener Adresse.
+      assign vg_leistung = page.title
+      if page.handle == 'liefer-verlegeservice' or vg_leistung == blank
+        assign vg_leistung = 'Liefer- und Verlegeservice für Teppichboden und Vinyl von der Rolle'
+      endif
+      assign vg_adresse = page.url | default: '/pages/liefer-verlegeservice'
     -%}
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Service",
-        "name": "Liefer- und Verlegeservice für Teppichboden und Vinyl von der Rolle",
-        "url": {{ request.origin | append: '/pages/liefer-verlegeservice' | json }},
+        "name": {{ vg_leistung | json }},
+        "url": {{ request.origin | append: vg_adresse | json }},
         "serviceType": "Bodenverlegung",
         "provider": { "@id": {{ request.origin | append: '/#organization' | json }} },
         {%- if vg_preise %}

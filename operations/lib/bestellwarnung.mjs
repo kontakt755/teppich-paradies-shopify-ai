@@ -20,7 +20,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { berechneVersand } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { positionKey, UEBER_WERTE } from './auftragsstatus.mjs';
 import { wirdGekettelt, kettelZuschnitt, KETTEL_PUFFER_CM, ohneRaummass } from './kettelpuffer.mjs';
 import { mussEingefasstWerden } from './lieferanten.mjs';
@@ -113,10 +113,14 @@ export function leseLieferkosten(stammdatenDatei) {
 // ------------------------------------------------------------------ Einkauf und Menge je Position
 
 /** Verkaufte Flaeche in m², wenn die Position nach Flaeche verkauft wird; sonst null. */
-function verkaufteFlaeche(p) {
+export function verkaufteFlaeche(p) {
   const einheit = p.masspruefung?.einheit;
   if (einheit === 'm²') return Number(p.mengeBestellt);
   if (einheit === '× 0,01 m²') return Number(p.mengeBestellt) / 100;
+  // Festpreis-Zeile (festpreis-zeile.mjs): Menge 1 ist ein ganzer Teppich, keine 0,01 m². Ohne das Mass rechnete der
+  // Einkauf mit einem Hundertstel Quadratmeter und der Rohertrag war viel zu schoen (30.12.2026).
+  const masse = einheit ? null : fertigmass(p);
+  if (masse && !masse.unlesbar) return r2(masse.breite * masse.laenge / 1e4 * Number(p.mengeBestellt));
   return null;
 }
 
@@ -178,6 +182,9 @@ function mengePasstZumMass(p, masse) {
   const flaeche = masse.breite * masse.laenge / 1e4;
   // Volle m² rundet der Shop auf; bei 0,01 m² kann eine Einheit im Zuschnitt stecken (resolve.mjs).
   const erwartet = p.masspruefung?.einheit === 'm²' ? Math.ceil(flaeche - 1e-9) : flaeche;
+  // Mindestpreis: mehr berechnet als gemessen ist Absicht, eingekauft wird das Mass - aber nur genau die Flaeche, die
+  // der Shop fuer EINEN Teppich berechnet hat. Die doppelte Menge koennten zwei Teppiche sein: dann keine Zahl.
+  if (istZahl(p.masspruefung?.mindestpreisM2)) return p.masspruefung.mindestpreisM2 >= flaeche - 0.02 && Math.abs(verkauft - p.masspruefung.mindestpreisM2) <= 0.02;
   return Math.abs(verkauft - erwartet) <= 0.02;
 }
 
@@ -339,8 +346,9 @@ function versand(s, { zielPlz, abholPlz, warenwert, tarif, jetzt }) {
   if (s.hatFlaeche) {
     if (!(s.kurzCm > 0)) return { netto: null, grund: 'Maße für den Versand unbekannt' };
     const d = Math.round(100 * Math.sqrt(4 * ((s.langCm ?? s.kurzCm) / 100) * ROLLENDICKE_M / Math.PI)) + KERN_CM;
-    const durchmesser = Math.min(d, s.kurzCm + VERPACKUNG_CM);
-    packung = { l: s.kurzCm + VERPACKUNG_CM, w: durchmesser, h: durchmesser, kg: Math.max(1, Math.ceil(s.kg)), anzahl: 1, art: 'Rolle' };
+    const durchmesser = Math.min(d, s.kurzCm + ROLLEN_ZUGABE_CM);
+    // Rollenlaenge mit derselben Zugabe wie der Tarifrechner: sonst kippte eine kurze Seite von 202 bis 204 cm zu GEL.
+    packung = { l: s.kurzCm + ROLLEN_ZUGABE_CM, w: durchmesser, h: durchmesser, kg: Math.max(1, Math.ceil(s.kg)), anzahl: 1, art: 'Rolle' };
   } else {
     if (!s.gewichtBekannt && !s.stangeCm) return { netto: null, grund: 'Gewicht für den Versand unbekannt' };
     const anzahl = Math.max(1, Math.ceil(s.kg / SACK.kg));

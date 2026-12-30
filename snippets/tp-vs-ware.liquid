@@ -1,0 +1,7 @@
+{% doc %}
+  Bezeichnung der Ware, die zur Schwelle der kostenlosen Lieferung und losen
+  Verlegung zaehlt ("ab 649 EUR ..."). Quelle: Theme-Einstellung "So heisst
+  die Ware im Text" (TP Verlegeservice). Was zaehlt, entscheiden
+  tp-vs-berechtigt und tp-aktion-aktiv - dieser Text rechnet nichts.
+{% enddoc %}
+{{- settings.tp_vs_bezeichnung | strip | default: 'Teppichboden und Vinyl von der Rolle' | escape -}}

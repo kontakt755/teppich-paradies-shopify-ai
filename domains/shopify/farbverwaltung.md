@@ -161,13 +161,13 @@ Nach dem Datenlauf sind Produkte hinzugekommen und umgebaut worden. Der Nachzug 
 
 | Produkt | Varianten | Nummernquelle |
 |---|---|---|
-| Skarven Sockelleiste 60mm | 62 | SKU-Suffix, echte Doellken-Farbnummern |
+| Skarven Sockelleiste 60mm | 62 | SKU-Suffix, echte Hersteller-Farbnummern |
 | Cortessa Sockelleiste | 15 | SKU-Suffix `L600` bis `L615`, Luecke bei `L602` |
 
 **Erledigt am 2026-09-09: die sechs Feldwin-Sockelleisten (37 Varianten).**
-Die echten Doellken-Farbnummern stehen im Farbwaehler der Lieferantenseite, direkt vor dem
+Die echten Hersteller-Farbnummern stehen im Farbwaehler der Lieferantenseite, direkt vor dem
 Farbnamen (`1209 anthrazit`). Abgeschrieben von Lieferant A, je Linie eine Produktseite;
-der Farbwaehler listet die ganze Linie. Rohdaten: `domains/shopify/doellken-farbnummern-2026-09-09.json`.
+der Farbwaehler listet die ganze Linie. Rohdaten: `domains/shopify/sockelleisten-farbnummern-2026-09-09.json`.
 
 Aus 37 Varianten wurden **11 Registereintraege** - dieselbe Farbe traegt ueber alle sechs
 Leistenhoehen dieselbe Nummer. Genau dafuer ist das Register da.
@@ -195,20 +195,20 @@ die Variante `platin (Sonderfarbe)`. Das steht im Hinweis des Registereintrags.
 Hier stand bis zum 2026-09-09 der Befund, 32 der 37 Feldwin-SKUs wichen von den
 Lieferanten-Artikelnummern ab. **Das war ein Fehlschluss.** Nachgeprueft an jeder
 einzelnen Farbseite bei Lieferant A: **37 von 37 Shop-SKUs stimmen exakt mit der
-Lieferant-A-Artikelnummer ueberein.** Rohdaten: `domains/shopify/doellken-artikelnummern-2026-09-09.json`.
+Lieferant-A-Artikelnummer ueberein.** Rohdaten: `domains/shopify/sockelleisten-artikelnummern-2026-09-09.json`.
 
 Der Fehler war, zwei verschiedene Nummernsysteme zu vergleichen:
 
 | System | Beispiel 60mm anthrazit | wo es steht |
 |---|---|---|
 | Lieferant-A-Artikelnummer | `ZUBDÖLK60_0004` | SKU im Shop, Bestellung beim Grosshaendler |
-| Doellken-Farbnummer | `1209` | `custom.farbcode`, Farbregister, Herstellerkatalog |
+| Hersteller-Farbnummer | `1209` | `custom.farbcode`, Farbregister, Herstellerkatalog |
 
 Beide sind richtig und stehen nebeneinander. Der Suffix `_0004` ist die laufende
 Position innerhalb der Linie bei Lieferant A, nicht die Farbnummer. Dass dieselbe Farbe je Leistenhoehe
 eine andere Positionsnummer hat, ist deshalb kein Datenfehler, sondern die Systematik von Lieferant A.
 
-**Die SKUs duerfen nicht auf die Doellken-Farbnummern gezogen werden.** Genau dann waere
+**Die SKUs duerfen nicht auf die Hersteller-Farbnummern gezogen werden.** Genau dann waere
 die Bestellung beim Grosshaendler nicht mehr moeglich - die Wirkung waere das Gegenteil
 dessen, was der Befund versprach.
 
@@ -222,10 +222,10 @@ bereits sauber deutsch (`Rot Bordeaux`, `Weiß Creme`); nur `Grau dunkel` wurde 
 `Grau Dunkel` angeglichen. Eine Farbnummer liess sich nirgends abschreiben:
 
 - keine SKU, kein Barcode, kein Variantenbild
-- `grosshandel.sku` nennt `Lieferant B Ambiente 2025 1312 Ambiance` - eine Kollektion, keine Farbe
-- der Grosshaendler Lieferant A fuehrt weder `Ganges` noch `Ambiance` Teppichboden;
+- `grosshandel.sku` nennt nur eine Kollektion von Lieferant B, keine Farbe
+- der Grosshaendler Lieferant A fuehrt diesen Teppichboden nicht;
   das Produkt stammt von Lieferant B, nicht von Lieferant A
-- die Herstellerseite von Associated Weavers fuehrt `Ganges` nicht oeffentlich
+- die Herstellerseite fuehrt ihn nicht oeffentlich
 
 Ein Hinweis fuer den naechsten Anlauf: Die drei Produktbilder heissen `GGESTA_21.jpg`,
 `GGESTA_21_LIVING.jpg` und `GGESTA_33_LIVING.jpg`. Die 21 und die 33 **koennten**
@@ -277,8 +277,8 @@ verschieden, deshalb tragen sie einen eigenen Namen statt einer Ziffer:
 | 514 | Grau Mittel | `#8f8b83` warmgrau, so hell wie 515 | Grau Warm |
 
 **Skarven: Dekornamen auf Wunsch eingedeutscht (2026-09-09).**
-Zuerst hatte ich sie stehen lassen, weil `Fashion Oak` und `Wild Oak` die Dekornamen von
-Doellken sind und eine Sockelleiste passend zum Bodendekor gesucht wird. Nach Ruecksprache
+Zuerst hatte ich sie stehen lassen, weil `Fashion Oak` und `Wild Oak` die Dekornamen des
+Herstellers sind und eine Sockelleiste passend zum Bodendekor gesucht wird. Nach Ruecksprache
 wurden 26 Werte uebersetzt.
 
 Uebersetzt wurde die **Bedeutung** (Holzart plus Attribut), nicht die Optik - eine Farbaussage
@@ -329,7 +329,7 @@ scheinbare Konflikt:
 Die Buchstaben `B` und `G` in der Artikelnummer sind keine Notloesung des Shops, sondern
 stehen so beim Lieferanten: `_26` und `_25` waren fuer die beiden namenlosen Farben
 vergeben, also bekamen die nummerierten ein Kuerzel angehaengt. Farbnummer und
-Artikelnummer sind hier verschiedene Dinge - genau wie bei den Doellken-Leisten.
+Artikelnummer sind hier verschiedene Dinge - genau wie bei den Sockelleisten.
 
 Alle 26 Shop-SKUs stimmen mit den Lieferant-A-Artikelnummern ueberein. Vier `farbcode`-Werte
 wurden korrigiert, die uebrigen 22 waren schon richtig.

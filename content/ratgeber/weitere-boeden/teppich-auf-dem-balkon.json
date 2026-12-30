@@ -1,0 +1,87 @@
+{
+  "id": "RAT-WB-022",
+  "handle": "teppich-auf-dem-balkon",
+  "title": "Teppich auf dem Balkon: Material, Größe und Pflege",
+  "blog": "ratgeber-weitere-boeden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "weitere-boeden/outdoor-teppich",
+  "parent": "ratgeber-weitere-boeden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Teppich eignet sich für den Balkon?",
+  "begriff": "teppich für balkon",
+  "nebenfragen": [
+    "Was heißt wetterfest bei einem Outdoor-Teppich?",
+    "Was passiert bei Regen und Staunässe?",
+    "Welche Größe passt auf den Balkon?",
+    "Wie reinigt man einen Outdoor-Teppich?",
+    "Kunstrasen oder Outdoor-Teppich?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "kunstrasen-verlegen-und-pflegen",
+    "teppichgroesse-richtig-waehlen",
+    "sauberlauf-richtig-auslegen-und-pflegen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "florhoehe"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Outdoor-Teppiche im Shop: Einsatz, Zusammensetzung, Florhöhe, Größen, Pflege und die Angaben wetterfest und UV-beständig aus den technischen Daten der Serien (Stand 29.12.2026)",
+      "url": "/collections/outdoor-teppiche"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Kunstrasen im Shop: Rollenbreiten und Polhöhen aus den technischen Daten der Qualitäten",
+      "url": "/collections/kunstrasen"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Immowelt-Ratgeber zu Outdoor-Teppichen (Naturfasern speichern Feuchtigkeit, bei Dauerregen aufhängen oder einrollen, drehen gegen Ausbleichen, trocken lagern, milde Seifenlösung, kein Hochdruckreiniger)",
+      "url": "https://www.immowelt.de/ratgeber/news/5-dinge-die-du-ueber-outdoor-teppiche-wissen-musst"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Produkthinweis eines Möbelhändlers zu einem Outdoor-Teppich (Boden unter dem nassen Teppich trockenwischen, sonst kann er Schaden nehmen; starke Sonne kann ausbleichen)",
+      "url": "https://www.jotex.de/nedda/nedda-outdoor-teppich-80x150-cm/1818734-02"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen: Entwässerung von Balkonen, Loggien und Terrassen (Gefälle, Ablauf oder Rinne)",
+      "url": "https://www.baunetzwissen.de/wasserkreislauf/fachwissen/entwaesserung/entwaesserung-von-balkonen-loggien-und-terrassen-8376345"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 6,
+    "naechste": "2027-06-29",
+    "grund": "Serien, Größen und Herstellerangaben können sich ändern; Wirkung nach der Outdoor-Saison messen"
+  },
+  "expert_input": [],
+  "excerpt": "Welcher Teppich hält auf dem Balkon? Was wetterfest bedeutet, wie Sie Staunässe vermeiden, welche Größe passt und wie Sie den Teppich reinigen.",
+  "seo": {
+    "title": "Teppich auf dem Balkon: Material, Größe und Pflege",
+    "description": "Welcher Teppich für den Balkon? Material, wetterfest oder nicht, Schutz vor Staunässe, passende Größe und Reinigung, dazu der Vergleich mit Kunstrasen."
+  },
+  "metafields": {
+    "kurzantwort": "Für den Balkon eignet sich ein flacher Teppich aus Kunstfaser wie Polypropylen, den der Hersteller für außen ausweist. Naturfasern speichern Feuchtigkeit und passen schlecht auf einen offenen Balkon. Nach dem Regen sollten Teppich und Boden darunter trocknen können, Ablauf und Rinne bleiben frei. Messen Sie die freie Fläche innerhalb des Geländers und lassen Sie rundherum einen Streifen frei.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [],
+    "kollektion": "outdoor-teppiche",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  },
+  "titelbild": {
+    "url": "https://cdn.shopify.com/s/files/1/0875/4852/6926/files/12079.jpg?v=1792652277",
+    "alt": "Beiger Outdoor-Teppich mit Bogenmuster auf einem Balkon mit Blumentöpfen"
+  }
+}

@@ -292,15 +292,15 @@ test('Zuordnung: PayPal-Lastschrift trifft die Haendlerrechnung ueber „Ihr Ein
 });
 
 test('Zuordnung: feste Zuordnung deckt zwei Teilabbuchungen mit einem Beleg', () => {
-  const google = BELEG({ datei: 'google-nov', anbieter: 'Google', anbieterSchluessel: 'google.com', brutto: 1961.32 });
+  const google = BELEG({ datei: 'google-nov', anbieter: 'Google', anbieterSchluessel: 'google.com', brutto: 1720.45 });
   const feste = [
     { datum: '2026-11-24', betrag: 1000, name: 'Google', datei: 'google-nov' },
-    { datum: '2026-12-04', betrag: 961.32, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-12-04', betrag: 720.45, name: 'Google', datei: 'google-nov' },
     { datum: '2026-11-24', betrag: 5, name: 'Google', datei: 'gibt-es-nicht' },
   ];
   const r = zuordnen([
     { datum: '2026-11-24', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
-    { datum: '2026-12-04', betrag: -961.32, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-12-04', betrag: -720.45, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
     { datum: '2026-11-25', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
     { datum: '2026-11-24', betrag: -1000, name: 'Anderer', zweck: '' },
   ], [google], { feste });
@@ -347,14 +347,14 @@ test('Ohne Belegpflicht: Sozialversicherung, Steuern, Lohn, eigenes Konto, Bankg
 test('nummernZuordnen: Rechnungsnummern im Verwendungszweck', async () => {
   const { nummernZuordnen } = await import('../lib/belege-bank.mjs');
   const belege = [
-    { datei: 'a.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2311376', brutto: 1343.39 },
-    { datei: 'b.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2309639', brutto: 472.2 },
-    { datei: 'c.pdf', rolle: 'rechnung', rechnungsnummer: '0921817621', brutto: 261.29 },
+    { datei: 'a.pdf', rolle: 'rechnung', rechnungsnummer: 'RE9000101', brutto: 1210.40 },
+    { datei: 'b.pdf', rolle: 'rechnung', rechnungsnummer: 'RE9000202', brutto: 380.3 },
+    { datei: 'c.pdf', rolle: 'rechnung', rechnungsnummer: '0900000303', brutto: 214.60 },
     { datei: 'd.pdf', rolle: 'rechnung', rechnungsnummer: '123', brutto: 5 },
   ];
   const [x, y, z] = nummernZuordnen([
-    { datum: '2026-11-25', betrag: -1761.12, zweck: 'RE2311376 RE2309639', beleg: { datei: 'falsch.pdf' } },
-    { datum: '2026-11-30', betrag: -261.29, zweck: '/INV/0921817621 13.11.2026' },
+    { datum: '2026-11-25', betrag: -1542.98, zweck: 'RE9000101 RE9000202', beleg: { datei: 'falsch.pdf' } },
+    { datum: '2026-11-30', betrag: -214.60, zweck: '/INV/0900000303 13.11.2026' },
     { datum: '2026-11-30', betrag: -9, zweck: 'Kunde 123 Monat 11' },
   ], belege);
   assert.deepEqual(x.sammel.map(s => s.datei).sort(), ['a.pdf', 'b.pdf']);

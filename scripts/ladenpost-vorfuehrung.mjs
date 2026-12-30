@@ -37,6 +37,7 @@ const VORFUEHRUNG_CSS = `
 body.tp-vorfuehrung-an #mainnav a:not([href="#/post"]),body.tp-vorfuehrung-an #tabbar,body.tp-vorfuehrung-an .kopf-start,body.tp-vorfuehrung-an a.btn[href="#/laden"],body.tp-vorfuehrung-an a[href^="#/kunden"]{display:none}
 @media (max-width:600px){.tp-vorfuehrung{padding:6px 10px}.tp-vorfuehrung span{display:none}}
 body.tp-vorfuehrung-an .post-spalte{scroll-margin-top:64px}
+body.tp-vorfuehrung-an{--post-oben:54px}
 `;
 const VORFUEHRUNG_JS = `
 (() => {

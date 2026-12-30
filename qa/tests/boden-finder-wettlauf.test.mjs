@@ -10,6 +10,7 @@ import vm from 'node:vm';
 // Vinyl). Originale Methoden aus assets/tp-boden-finder.js, falsches DOM.
 const require = createRequire(import.meta.url);
 require('../../assets/tp-rollware-art.js');
+require('../../assets/tp-raummass.js');
 require('../../assets/tp-boden-finder.js');
 const finder = globalThis.TPBodenFinder.logik;
 const source = readFileSync(new URL('../../assets/tp-boden-finder.js', import.meta.url), 'utf8');

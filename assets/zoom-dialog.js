@@ -182,7 +182,23 @@ export class ZoomDialog extends Component {
   closeDialog() {
     const { dialog } = this.refs;
     dialog.close();
+    this.#fokusAufAktuelleFolie();
     window.dispatchEvent(new DialogCloseEvent());
+  }
+
+  /**
+   * TP: Der Browser gibt den Fokus an den Knopf zurueck, der das Fenster geoeffnet
+   * hat. Wurde im Fenster ein anderes Bild gewaehlt, liegt dieser Knopf in einer
+   * verborgenen Folie - dann auf den Knopf der jetzt gezeigten Folie wechseln.
+   */
+  #fokusAufAktuelleFolie() {
+    if (!document.activeElement?.matches('.tp-galerie-zoom-taste')) return;
+
+    const mediaGallery = /** @type {import('./media-gallery').MediaGallery | null} */ (this.closest('media-gallery'));
+    const slideshow = mediaGallery?.slideshow;
+    /** @type {HTMLElement | null | undefined} */
+    const taste = slideshow?.slides?.[slideshow.current]?.querySelector('.tp-galerie-zoom-taste');
+    taste?.focus({ preventScroll: true });
   }
 
   /**

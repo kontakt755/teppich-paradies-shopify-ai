@@ -1,8 +1,8 @@
 /**
  * Wortsuche fuer Namen und Orte mit einem Tippfehler Spielraum.
  *
- * Am Telefon wird ein Name so geschrieben, wie er klingt: "Jana Hampel" fuer
- * "Jaana Hampel", "Mayer" fuer "Meyer". Die Suche verlangte bis 2026-12-09
+ * Am Telefon wird ein Name so geschrieben, wie er klingt: "Tara Beispiel" fuer
+ * "Taara Beispiel", "Mayer" fuer "Meyer". Die Suche verlangte bis 2026-12-09
  * jedes Wort buchstabengenau - der Kunde war dann "nicht zu finden".
  * Regel: jedes getippte Wort muss als Teil im Text stehen; ab vier Buchstaben
  * reicht auch ein Wort im Text mit hoechstens einem Buchstaben Unterschied

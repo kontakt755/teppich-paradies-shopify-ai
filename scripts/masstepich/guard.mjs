@@ -8,7 +8,7 @@
  *
  * Theme (immer):
  *   - kein Lieferantenname in Dateien, die Shopify ausliefert. Ausnahme:
- *     die zwei genauen, rechtlich verlangten JOKA-Bildquellenangaben.
+ *     die zwei genauen, rechtlich verlangten Bildquellenangaben.
  *     Die Namensliste
  *     liegt nur intern (Konfiguration oder TP_LIEFERANTEN_NAMEN); fehlt sie,
  *     wird das ausdruecklich gemeldet statt still zu bestehen.

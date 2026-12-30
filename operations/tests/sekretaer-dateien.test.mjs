@@ -23,8 +23,8 @@ test('ablegen: kopiert ins Archiv, traegt ein, zweimal = kein Duplikat, fremde P
   const rel = speichereEingang(privat, { bytes: Buffer.from('bild'), ext: 'jpg', nachricht: 55 });
   assert.equal(rel, 'sekretaer/dateien/55.jpg');
   const jetzt = new Date('2026-12-07T10:00:00Z');
-  const r = ablegen(privat, { datei: rel, art: 'rechnung', bezug: '#1268 Ohlwein', notiz: 'Rechnung', jetzt });
-  assert.equal(r.ziel, 'belege-archiv/sekretaer/2026-12/2026-12-07_rechnung_1268-Ohlwein_55.jpg');
+  const r = ablegen(privat, { datei: rel, art: 'rechnung', bezug: '#1268 Testhandel', notiz: 'Rechnung', jetzt });
+  assert.equal(r.ziel, 'belege-archiv/sekretaer/2026-12/2026-12-07_rechnung_1268-Testhandel_55.jpg');
   assert.equal(fs.readFileSync(path.join(privat, r.ziel), 'utf8'), 'bild');
   assert.equal(ablegen(privat, { datei: rel, art: 'rechnung', jetzt }).neu, false);
   assert.equal(JSON.parse(fs.readFileSync(indexPfad(privat), 'utf8')).length, 1);
@@ -48,7 +48,7 @@ test('Abholer: Foto wird abgelegt, als Frage eingereiht und quittiert', async ()
     if (url.includes('/file/')) return { ok: true, arrayBuffer: async () => new TextEncoder().encode('jpeg').buffer };
     const methode = url.split('/').pop();
     const result = methode === 'getUpdates'
-      ? [{ update_id: 1, message: { message_id: 77, chat: { id: 42 }, caption: 'Rechnung Ohlwein', photo: [{ file_id: 'klein', file_size: 10 }, { file_id: 'gross', file_size: 4 }] } }]
+      ? [{ update_id: 1, message: { message_id: 77, chat: { id: 42 }, caption: 'Rechnung Testhandel', photo: [{ file_id: 'klein', file_size: 10 }, { file_id: 'gross', file_size: 4 }] } }]
       : methode === 'getFile' ? { file_path: 'p.jpg', file_size: 4 } : true;
     return { ok: true, status: 200, json: async () => ({ ok: true, result }) };
   };
@@ -57,7 +57,7 @@ test('Abholer: Foto wird abgelegt, als Frage eingereiht und quittiert', async ()
   assert.match(gesendet[0], /^Angekommen/);
   const [f] = offeneFragen(privat);
   assert.equal(f.datei, 'sekretaer/dateien/77.jpg');
-  assert.match(f.text, /Rechnung Ohlwein/);
+  assert.match(f.text, /Rechnung Testhandel/);
   assert.equal(fs.readFileSync(path.join(privat, f.datei), 'utf8'), 'jpeg');
 
   const aus = [];

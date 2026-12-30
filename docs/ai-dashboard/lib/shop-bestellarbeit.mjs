@@ -93,7 +93,8 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
   const warenHinweise = z.warenWasFehlt || (!gemischt ? z.wasFehlt : []) || [];
   const vorVersand = !raus && z.fulfillmentstatus !== 'FULFILLED';
   const warenKlaerung = vorVersand ? warenHinweise.filter(t => !['Noch nicht versendet', 'Noch nicht bezahlt'].includes(t)) : [];
-  if (vorVersand && waren.some(p => !p.eigenleistung && p.bestellmenge?.menge === 'UNGEKLAERT')) warenKlaerung.push('Einkaufsmenge klären');
+  // Nur, was noch offen ist: bei versendeter Ware heisst die Einkaufsmenge auch UNGEKLAERT ("keine offene Menge").
+  if (vorVersand && waren.some(p => !p.eigenleistung && (p.menge ?? 1) > 0 && p.bestellmenge?.menge === 'UNGEKLAERT')) warenKlaerung.push('Einkaufsmenge klären');
   const manuellOffen = Boolean(z.abgehakt && !raus && z.fulfillmentstatus !== 'FULFILLED' && fortschritt?.stufe !== 'erledigt');
   const archiviert = z.archiviert === true;
   const bezahlt = ['PAID', 'PARTIALLY_REFUNDED'].includes(z.zahlungsstatus);

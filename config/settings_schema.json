@@ -2414,7 +2414,7 @@
         "id": "tp_hinweis_abholung",
         "label": "Hinweis zur Abholung",
         "info": "Leer lassen blendet die Zeile aus - zum Beispiel, wenn die Abholung in Shopify abgeschaltet wird.",
-        "default": "Abholung in Oranienburg möglich – nach Bestätigung"
+        "default": "Abholung in Oranienburg nach Bestellung möglich – wir melden uns, sobald alles bereitliegt"
       },
       {
         "type": "text",

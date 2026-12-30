@@ -265,12 +265,18 @@
     translations: {
       placeholder_image: `{{ 'content.placeholder_image' | t }}`,
       added: `{{ 'actions.added' | t }}`,
+      adding_to_cart: `{{ 'products.product.adding_to_cart' | t }}`,
+      add_to_cart_error: `{{ 'products.product.add_to_cart_error' | t }}`,
       recipient_form_fields_visible: `{{ 'content.recipient_form_fields_visible' | t }}`,
       recipient_form_fields_hidden: `{{ 'content.recipient_form_fields_hidden' | t }}`,
       recipient_form_error: `{{ 'content.recipient_form_error' | t }}`,
       items_added_to_cart_one: `{{ 'content.items_added_to_cart.one' | t }}`,
       items_added_to_cart_other: `{{ 'content.items_added_to_cart.other' | t }}`,
       cart_count: `{{ 'accessibility.cart_count' | t }}`,
+      {%- comment -%} TP: Meldungen bei Netzfehlern im Warenkorb und am Kaufknopf (component-cart-items.js, product-form.js) {%- endcomment -%}
+      tp_warenkorb_netzfehler_hinzufuegen: `{{ 'tp_warenkorb.netzfehler_hinzufuegen' | t }}`,
+      tp_warenkorb_zeitueberschreitung_hinzufuegen: `{{ 'tp_warenkorb.zeitueberschreitung_hinzufuegen' | t }}`,
+      tp_warenkorb_netzfehler_aendern: `{{ 'tp_warenkorb.netzfehler_aendern' | t }}`,
     },
     routes: {
       cart_add_url: '{{ routes.cart_add_url | append: '.js' }}',

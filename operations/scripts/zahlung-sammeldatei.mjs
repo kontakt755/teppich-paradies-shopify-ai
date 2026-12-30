@@ -47,6 +47,7 @@ import { sendeMail } from '../lib/smtp.mjs';
 import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, istLauftag, berlin, auszugZuAlt, entwurfAus, euro, wortFreigabe } from '../lib/zahlung-freigabe.mjs';
 import { freigabeNummer, liesAbgehakt } from '../lib/freigabe-liste.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
+import { mitZeitstempel } from '../lib/zeitstempel.mjs';
 
 const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 // Reine PDF-Rechnungen erst ab hier: aeltere sind ueber die Bank bezahlt worden, bevor es die Datei gab.
@@ -482,6 +483,8 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // Mit Uhrzeit je Zeile (bis 23.12.2026 nur ein `date` am Anfang des Laufs in der Plist).
+  const protokoll = mitZeitstempel(console);
   try {
     const args = process.argv.slice(2);
     const fremd = args.filter(a => !['--schreiben', '--mail', '--auto'].includes(a));
@@ -491,7 +494,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // Erst die Rechnungen der Woche ins Archiv; scheitert das, kein Entwurf auf altem Stand (Exit 1).
       belegeAbruf({ privat });
       const r = await autoLauf({ privat, downloads: path.join(os.homedir(), 'Downloads') });
-      console.log(JSON.stringify(r, null, 1));
+      protokoll.log(JSON.stringify(r, null, 1));
       if (r.schritt === 'mail-fehlt') process.exitCode = 1;
     } else {
       const ergebnis = sammelLauf({ privat, schreiben: args.includes('--schreiben'), downloads: path.join(os.homedir(), 'Downloads') });
@@ -500,10 +503,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         ergebnis.druckliste = drucklisteSchreiben(privat, ergebnis);
         try { ergebnis.mail = await laufMailen({ privat, ergebnis }); } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; process.exitCode = 1; }
       }
-      console.log(JSON.stringify(ergebnis, null, 1));
+      protokoll.log(JSON.stringify(ergebnis, null, 1));
     }
   } catch (e) {
-    console.error(String(e?.message || e));
+    protokoll.error(String(e?.message || e));
     process.exitCode = 1;
   }
 }

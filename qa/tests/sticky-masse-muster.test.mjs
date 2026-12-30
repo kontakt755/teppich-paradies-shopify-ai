@@ -134,6 +134,28 @@ test('Meterware mit gewaehlter Breite ohne Laenge: Leiste heisst "Länge eingebe
   assert.equal(beschriftung.textContent, 'Länge eingeben');
 });
 
+// Rundgang 29.12.2026: Beim Laeufer war die Leiste bei "Bitte Einfassung wählen" gesperrt.
+for (const [offen, text, leiste] of [['laenge', 'Bitte Länge eingeben', 'Länge eingeben'], ['einfassung', 'Bitte Einfassung wählen', 'Bitte Einfassung wählen'], ['bandfarbe', 'Bitte Bandfarbe wählen', 'Bitte Bandfarbe wählen']]) {
+  test(`Laeufer, es fehlt ${offen}: Leiste ist aktiv und reicht den Tipp weiter, ohne Kauf`, () => {
+    const { sticky, target, knopf, beschriftung } = fixture({ klassen: [] });
+    target.ancestors.set('[data-tp-lz]', target.closest('.tp-kaufweg'));
+    target.attributes.set('data-lz-offen', offen);
+    target.textContent = text;
+    sticky.testTarget(null);
+    sticky.testTarget(target);
+    assert.equal(knopf.disabled, false);
+    assert.equal(beschriftung.textContent, leiste);
+    sticky.handleAddToCartClick();
+    assert.equal(target.clicks, 1);
+    assert.equal(target.dataset.puppet, undefined, 'kein Kauf vorgemerkt');
+    // Waehrend des Warenkorb-Aufrufs ist der Knopf gesperrt - die Leiste auch.
+    target.disabled = true;
+    sticky.testTarget(null);
+    sticky.testTarget(target);
+    assert.equal(knopf.disabled, true);
+  });
+}
+
 test('Tipp auf "Maße eingeben" geht an den Rechner, nicht in den Warenkorb', () => {
   const { sticky, target } = fixture();
   sticky.handleAddToCartClick();
@@ -252,4 +274,17 @@ test('Muster-Beobachter: eigene Aenderungen der Leiste loesen nichts aus, keine 
   assert.equal(f.schreiben.anzahl, vorher);
   f.sticky.disconnectedCallback();
   assert.equal(muster.getrennt, true);
+});
+
+test('Rechner schreibt gleich bleibende Werte neu: die Schrift der Leiste bleibt unberuehrt', () => {
+  // Safari meldet sonst keinen Klick, wenn der Kunde direkt aus dem Massfeld tippt.
+  for (const [art, soll] of [[{}, 'Maße eingeben'], [{ klassen: [], laenge: '300' }, 'In den Warenkorb']]) {
+    const { beschriftung, beobachter } = fixture(art);
+    let schrift = beschriftung.textContent;
+    let geschrieben = 0;
+    Object.defineProperty(beschriftung, 'textContent', { get: () => schrift, set: (wert) => { geschrieben += 1; schrift = wert; } });
+    beobachter.filter((b) => !b.getrennt).at(-1).callback();
+    assert.equal(schrift, soll);
+    assert.equal(geschrieben, 0);
+  }
 });

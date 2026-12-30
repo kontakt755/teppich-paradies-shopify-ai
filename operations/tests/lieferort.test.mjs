@@ -11,11 +11,11 @@ const KETTLER = { plz: '10999', strasse: 'Musterallee 5' };
 // Aufbau wie der echte Schein: Anschriftblock links, Belegkopf rechts, "Kundenadresse" (immer unsere) weiter unten.
 const schein = (block, lieferung = 'per LKW Tour: X01 täglich') => `${block[0]}                 *L I E F E R S C H E I N*
 ${block[1]}                 AUCH AUFTRAGSBESTÄTIGUNG
-${block[2]}                 NUMMER : 352961 KD050
+${block[2]}                 NUMMER : 300001 KD050
 ${block[3] || ''}            DATUM :11.11.26 0285
-                             Tel.: 0331/97994616
+                             Tel.: 030/23125014
 Ihre Auftragsnummer: #1041 TESTKUNDE
-Versandliste: 279206
+Versandliste: 300002
 ------------------------------------------------------------------
 Lieferung   : ${lieferung}
 Kundenadresse:

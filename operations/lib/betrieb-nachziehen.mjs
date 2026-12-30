@@ -137,6 +137,23 @@ export function nachziehenBuendeln({ neuesterMs, aeltesterMs, jetztMs, ruheMinut
   return { warten: true, grund: `bündelt Neustarts: letzter Merge vor ${ruhig} min, wartet auf ${ruheMinuten} min Ruhe` };
 }
 
+/**
+ * Einmalige Nachpruefung nach roter Probe (Standard aus, Schalter TP_NACHZIEHEN_NEU_PRUEFEN=1 neben
+ * TP_NACHZIEHEN_DIENST): ein einzelner zeitabhaengiger Test sperrte am 18.12.2026 einen gesunden Stand
+ * 5 h 41 min, weil kein neuer Commit kam. Je main-Stand genau eine Wiederholung, fruehestens nach
+ * `minuten`; bei hoher Rechnerlast einmal um dieselbe Zeit verschoben, danach entfaellt sie.
+ */
+export const NEU_PRUEFEN = Object.freeze({ minuten: 20 });
+export const neuPruefenAus = env => (env.TP_NACHZIEHEN_DIENST === '1' && env.TP_NACHZIEHEN_NEU_PRUEFEN === '1' ? NEU_PRUEFEN : null);
+
+/** Was mit einem gesperrten Stand zu tun ist: 'nein' | 'pruefen' | 'verschieben' | 'entfaellt'. */
+export async function nachpruefung(gesperrt, { jetztMs, lastRuhig }) {
+  const ab = Date.parse(gesperrt?.nachpruefenAb || '');
+  if (!Number.isFinite(ab) || jetztMs < ab) return 'nein';
+  if (await lastRuhig()) return 'pruefen';
+  return gesperrt.verschoben ? 'entfaellt' : 'verschieben';
+}
+
 export function neustartNoetig(geaendert = []) {
   const abhaengigkeiten = geaendert.some(d => d === 'package.json' || d === 'package-lock.json');
   const dienste = new Set();
@@ -260,11 +277,13 @@ export function zustandNach(alt = {}, ergebnis, jetzt = new Date()) {
   } else if (ergebnis.stand === 'wartet') {
     z.stand = 'wartet'; z.grund = ergebnis.grund; z.art = null;
     z.wartetSeit = alt.stand === 'wartet' && alt.wartetSeit ? alt.wartetSeit : wann;
+    // Die Nachpruefung war gruen und wartet nur noch auf Ruhe: sonst bliebe der Stand fuer immer gesperrt.
+    if (ergebnis.entsperren) z.gesperrt = null;
   } else {
     z.stand = 'haengt'; z.grund = ergebnis.grund; z.art = ergebnis.art || 'fehler'; z.wartetSeit = null;
     // Gesperrt wird nur ein main-Stand, der selbst scheitert (Konflikt, Tests, Neustart);
     // eine schmutzige Arbeitskopie wird bei jedem Lauf neu geprueft.
-    z.gesperrt = ergebnis.sperren && ergebnis.main ? { main: ergebnis.main, grund: ergebnis.grund } : null;
+    z.gesperrt = ergebnis.sperren && ergebnis.main ? { main: ergebnis.main, grund: ergebnis.grund, ...(ergebnis.nachpruefenAb ? { nachpruefenAb: ergebnis.nachpruefenAb } : {}) } : null;
     if (alt.stand !== 'haengt' || alt.grund !== ergebnis.grund) merke(`haengt: ${ergebnis.grund}`);
   }
   if (ergebnis.getestet !== undefined) z.getestet = ergebnis.getestet;

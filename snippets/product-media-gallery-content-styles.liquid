@@ -43,6 +43,23 @@
     }
   }
 
+  /* Nur fuer die Tastatur: Klick, Ziehen und Wischen treffen weiter die Folie */
+  .tp-galerie-zoom-taste.tp-galerie-zoom-taste {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: var(--layer-flat);
+    background-color: transparent;
+    pointer-events: none;
+
+    &:focus-visible {
+      outline: 3px solid var(--tp-ink, #1d1a17);
+      outline-offset: -3px;
+      box-shadow: inset 0 0 0 5px #fff;
+    }
+  }
+
   slideshow-slide.product-media-container--tallest {
     content-visibility: visible;
   }

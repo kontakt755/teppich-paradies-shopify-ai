@@ -37,3 +37,19 @@ test('Entscheidungen: Fragen von Claude als Karte, Empfehlung zuerst und vorgewa
   assert.match(html, /F-006 · Bild fehlt/);
   assert.equal(abrufe.length, 1, 'kein zweiter Abruf');
 });
+
+test('Karte nennt gekuerzten Text, ungekuerzte Fragen bekommen keinen Hinweis', async () => {
+  const karte = async (fall, felder) => {
+    const vorher = globalThis.fetch;
+    globalThis.fetch = async url => (String(url).startsWith('/api/freigaben/') ? vorher(url) : { ok: true, json: async () => ({ verfuegbar: true, offen: [{ ...FRAGE, ...felder }], beantwortet: [] }) });
+    try {
+      const { viewFreigaben } = await import(`../ansichten/freigaben.mjs?fall=${fall}`);
+      viewFreigaben(); await new Promise(r => setTimeout(r, 0));
+      return viewFreigaben();
+    } finally { globalThis.fetch = vorher; }
+  };
+  assert.match(await karte('gekuerzt', { gekuerzt: ['frage'] }), /Text gekürzt, vollständig in der Werkbank \(w-901\)\./);
+  const ohne = await karte('ganz', {});
+  assert.match(ohne, /data-werkbank-frage="q-w-901-1"/);
+  assert.doesNotMatch(ohne, /Text gekürzt/);
+});
