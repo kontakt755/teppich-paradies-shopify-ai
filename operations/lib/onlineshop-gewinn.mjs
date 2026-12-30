@@ -16,6 +16,7 @@
  * alles mit erfundenen Daten pruefbar bleibt. Keine Werte im Repository.
  */
 
+import { EINKAUF_UNSICHER, einkaufUnsicherAus } from './bestell-ampel.mjs';
 import { fertigpreis } from './bestellwarnung.mjs';
 
 /**
@@ -213,7 +214,8 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
         hinweise.push(`Annahme: Lieferweg nicht vermerkt, gerechnet mit dem üblichen Weg (${wege}).`);
       }
       if (w?.details?.positionen?.some(p => p.zeile?.sicherheit === 'abgeleitet')) hinweise.push('Einkauf aus der abgeleiteten EK-Liste.');
-      if (w?.details?.positionen?.some(p => p.zeile?.sicherheit === 'hinterlegt')) hinweise.push('Einkauf nur aus dem Kostenfeld in Shopify, kein Beleg.');
+      const unsicher = einkaufUnsicherAus(w?.details?.positionen ?? []);
+      if (unsicher && unsicher !== 'abgeleitet') hinweise.push(`${EINKAUF_UNSICHER[unsicher]}.`);
       // Fertiger Teppich: Kante im Preis, kein Kettler; Mindestflaeche und Lieferpauschale des Herstellers.
       const fertige = (w?.details?.positionen ?? []).filter(p => p.fertig);
       if (fertige.length) {
@@ -262,7 +264,7 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
     kostenGeschaetzt: guete !== 'belegt' || Boolean(ausBeleg?.kostenGeschaetzt),
     // Kosten, die nur aus einer Annahme stammen (volle Rollenbreite, Weg ueber unser Lager); aus Belegen nie.
     staende: ausBeleg?.staende ?? null,
-    einkaufUnsicher: !ausBeleg && Boolean(w?.details?.positionen?.some(p => p.zeile?.sicherheit === 'hinterlegt')),
+    einkaufUnsicher: ausBeleg ? null : einkaufUnsicherAus(w?.details?.positionen ?? []),
     ausAnnahme: ausBeleg ? 0 : r2((kosten.verschnitt ?? 0) + (kosten.umweg ? kosten.weg : 0)),
     gebuehr: gebuehrBetrag, gebuehrGuete, rohertrag, quote: e.netto > 0 ? rohertrag / e.netto : null,
   };

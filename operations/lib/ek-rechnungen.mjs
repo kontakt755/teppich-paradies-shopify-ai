@@ -8,6 +8,7 @@
  *
  * Reine Funktionen, keine Werte und keine Namen im Repository.
  */
+import { ohneRaummass as istOhneRaummass } from './kettelpuffer.mjs';
 import { positionenAusXml } from './rechnungspruefung.mjs';
 
 const zahl = x => typeof x === 'number' && Number.isFinite(x);
@@ -59,38 +60,74 @@ function stueckM2(titel) {
 }
 
 /**
+ * Rechnungspreis -> Einkauf je Verkaufseinheit des Shops. null, wenn die Einheiten nicht zusammenpassen: ein m²-Preis ist
+ * nie der Preis eines Pakets, ein Stueckpreis nie der einer Rolle. Massgeblich ist der Grundpreis des Lexikons:
+ *   Preis = Grundpreis je m²: Meterware · Preis = 1/100 davon: Wunschmass je 0,01 m² · Preis darueber: Paket mit
+ *   Preis / Grundpreis m² Inhalt · Grundpreis je Stueck: Stueckware.
+ */
+function inVerkaufseinheit({ einheit, je, variante, titel }) {
+  const g = variante.preisJeEinheit;
+  const preis = Number(variante.preis);
+  if (!g || !(g.betrag > 0) || !(preis > 0)) return null;
+  if (g.einheit === 'stueck') {
+    const faktor = einheit === 'STK' ? 1 : einheit === 'KG' ? kgAusTitel(titel) : 0;
+    return faktor > 0 ? { vkEinheit: 'Stück', bezug: 'Stück', ek_bezug: je * faktor, ek_vk_einheit: je * faktor } : null;
+  }
+  const breite = Number(variante.rollenbreiteM);
+  const jeM2 = einheit === 'QM' ? je : einheit === 'LMT' && breite > 0 ? je / breite : null;
+  if (g.einheit !== 'm2' || jeM2 === null) return null;
+  const m2 = preis / g.betrag; // m² je Verkaufseinheit, aus gerundeten Preisen
+  if (Math.abs(m2 - 1) < 0.005) return { vkEinheit: 'm²', bezug: 'm²', ek_bezug: jeM2, ek_vk_einheit: jeM2 };
+  if (Math.abs(m2 - 0.01) < 0.0005) return { vkEinheit: '0,01 m²', bezug: 'm²', ek_bezug: jeM2, ek_vk_einheit: jeM2 / 100 };
+  return m2 > 1 ? { vkEinheit: 'Paket', bezug: 'm²', ek_bezug: jeM2, ek_vk_einheit: jeM2 * m2 } : null;
+}
+
+/**
+ * Teppichboden hat bei manchen Linien zwei Preise je m², Rolle und Raummass, unter derselben Artikelnummer. Laufmeter sind
+ * immer Rolle. Eine Zeile nach m² sagt nicht, welcher es ist - ausser die Kollektion gibt es gar nicht im Raummass.
+ */
+function preisartFuer({ einheit, produkt, variante, ohneRaummass }) {
+  if (einheit === 'LMT' || !/teppich/i.test(produkt.produktgruppe ?? '')) return 'rolle';
+  const e = variante.einkauf ?? {};
+  return istOhneRaummass({ kollektion: e.kollektion, grosshandelsname: e.produktname }, ohneRaummass[e.lieferant] ?? []) ? 'rolle' : 'unklar';
+}
+
+/**
  * EK-Zeilen im Format der EK-Liste, juengster Beleg je Artikel zuerst.
  *   - Meterware nach Laufmeter (LMT, aus dem PDF): Zeilenbetrag je m² ueber die Rollenbreite der Variante. Der
  *     Rohstoffzuschlag steht dort in einer eigenen Zeile und kommt ueber `ekAufschlag` der Stammdaten dazu.
  *   - Meterware nach m² (QM), Stueckware (STK) und Gebinde nach Gewicht (KG, x kg laut Titel): der Zeilenbetrag enthaelt
- *     den Zuschlag schon, `ekAufschlag` wird deshalb herausgerechnet.
+ *     den Zuschlag schon, `ekAufschlag` wird deshalb herausgerechnet. Liegt dieselbe Rechnung in beiden Ablagen, zaehlt
+ *     die Zeile nach m²: nur dort steht der wirklich berechnete Zuschlag.
  *   - Fertige Teppiche: Der Hersteller berechnet je Kollektion einen m²-Preis. Sind alle belegten Preise einer Kollektion
  *     gleich (2 %), gilt er auch fuer die uebrigen Groessen ("abgeleitet").
  * Ein Stueckpreis ueber dem 1,5-fachen oder unter 5 % des Verkaufspreises ist eine andere Einheit (kg, Karton): weg damit.
  */
-export function ekAusRechnungen({ zeilen = [], index = new Map(), ekAufschlag = {} }) {
+export function ekAusRechnungen({ zeilen = [], index = new Map(), ekAufschlag = {}, ohneRaummass = {} }) {
   const je = new Map();
+  const mitZuschlag = new Set(zeilen.filter(z => z.einheit === 'QM').flatMap(z => z.kennungen.map(k => `${z.quelle}|${k}`)));
   for (const z of [...zeilen].sort((a, b) => String(b.datum).localeCompare(String(a.datum)))) {
+    if (z.einheit === 'LMT' && z.kennungen.some(k => mitZuschlag.has(`${z.quelle}|${k}`))) continue;
     for (const { produkt, variante } of new Set(z.kennungen.flatMap(k => index.get(k) ?? []))) {
       if (je.has(variante.id)) continue;
       const jeEinheit = z.netto / z.menge;
       const ohneAufschlag = jeEinheit / (1 + (ekAufschlag[variante.einkauf?.lieferant] ?? 0));
-      const meterware = z.einheit === 'LMT' || z.einheit === 'QM';
-      const faktor = { LMT: 1 / Number(variante.rollenbreiteM), QM: 1, STK: 1, KG: kgAusTitel(`${variante.titel ?? ''} ${produkt.titel ?? ''}`) }[z.einheit];
-      if (!(faktor > 0) || !Number.isFinite(faktor)) continue;
-      const ek = (z.einheit === 'LMT' ? jeEinheit : ohneAufschlag) * faktor;
+      const ek = inVerkaufseinheit({ einheit: z.einheit, je: z.einheit === 'LMT' ? jeEinheit : ohneAufschlag, variante, titel: `${variante.titel ?? ''} ${produkt.titel ?? ''}` });
       const vk = Number(variante.preis) / 1.19;
-      if (!(vk > 0) || ek > vk * 1.5 || ek < vk * 0.05) continue;
-      je.set(variante.id, { variante, zeile: ekZeileAus({ produkt, variante, ek, einheit: meterware ? 'm²' : 'Stück', sicherheit: 'belegt', quelle: z.quelle, datum: z.datum }) });
+      if (!ek || !(vk > 0) || ek.ek_vk_einheit > vk * 1.5 || ek.ek_vk_einheit < vk * 0.05) continue;
+      const preisart = ek.bezug === 'm²' ? preisartFuer({ einheit: z.einheit, produkt, variante, ohneRaummass }) : null;
+      je.set(variante.id, { variante, zeile: ekZeileAus({ produkt, variante, ek, preisart, sicherheit: preisart === 'unklar' ? 'abgeleitet' : 'belegt', quelle: z.quelle, datum: z.datum }) });
     }
   }
   return [...[...je.values()].map(x => x.zeile), ...ausKollektion([...je.values()], index, new Set(je.keys()))];
 }
 
-function ekZeileAus({ produkt, variante, ek, einheit, sicherheit, quelle, datum }) {
+function ekZeileAus({ produkt, variante, ek, preisart = null, sicherheit, quelle, datum }) {
   return {
     artikelnummer: variante.einkauf?.artikelnummer ?? variante.sku, sku: variante.sku ?? null, handle: produkt.handle, variante: variante.titel ?? '', produktart: produkt.produktgruppe ?? null,
-    vk_einheit: einheit, bezug: einheit, ek_bezug: ek, ek_vk_einheit: ek, sicherheit, quelle, datum, bemerkung: '',
+    vk_einheit: ek.vkEinheit, bezug: ek.bezug, ek_bezug: ek.ek_bezug, ek_vk_einheit: ek.ek_vk_einheit, sicherheit, quelle, datum,
+    // Ohne den Zusatz hielte fertigpreis() den Preis der Rolle fuer den des fertigen Teppichs.
+    ...(preisart ? { preisart, bemerkung: 'nur Material' } : { bemerkung: '' }),
   };
 }
 
@@ -113,7 +150,7 @@ function ausKollektion(belegt, index, schonDa) {
     const werte = preise.map(x => x.jeM2);
     if (Math.max(...werte) > Math.min(...werte) * 1.02) continue;
     fertig.add(variante.id);
-    aus.push(ekZeileAus({ produkt, variante, ek: preise[0].jeM2 * m2, einheit: 'Stück', sicherheit: 'abgeleitet', quelle: `m²-Preis der Kollektion, ${preise[0].zeile.quelle}`, datum: preise[0].zeile.datum }));
+    aus.push(ekZeileAus({ produkt, variante, ek: { vkEinheit: 'Stück', bezug: 'Stück', ek_bezug: preise[0].jeM2 * m2, ek_vk_einheit: preise[0].jeM2 * m2 }, sicherheit: 'abgeleitet', quelle: `m²-Preis der Kollektion, ${preise[0].zeile.quelle}`, datum: preise[0].zeile.datum }));
   }
   return aus.filter(z => zahl(z.ek_bezug));
 }

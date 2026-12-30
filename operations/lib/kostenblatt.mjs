@@ -10,6 +10,8 @@
  *
  * Reine Funktion. Minuten und Stundensatz stehen privat in gemeinkosten.json der Belegsammlung (`annahmen`).
  */
+import { EINKAUF_UNSICHER } from './bestell-ampel.mjs';
+
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 const zahl = x => typeof x === 'number' && Number.isFinite(x);
 const T = 'tatsächlich', G = 'geschätzt', U = 'unbekannt';
@@ -19,7 +21,7 @@ export function kostenblatt(z, { annahmen = {}, werbung = null } = {}) {
   const dazu = (art, betrag, stand, grundlage = '', enthaltenIn = null) => posten.push({ art, betrag: zahl(betrag) ? r2(betrag) : null, stand: zahl(betrag) ? stand : U, grundlage, ...(enthaltenIn ? { enthaltenIn } : {}) });
   const s = z.staende ?? {};
   const gerechnet = zahl(z.rohertrag);
-  dazu('ware', z.ware, s.ware ?? G, z.einkaufUnsicher ? 'Kostenfeld in Shopify, ohne Beleg' : '');
+  dazu('ware', z.ware, s.ware ?? G, EINKAUF_UNSICHER[z.einkaufUnsicher] ?? '');
   dazu('verschnitt', z.verschnitt, s.ware ?? G, '', 'ware');
   dazu('kettelung', z.kettel, s.kettel ?? G, 'Ketteln und Einfassen als eigener Posten');
   dazu('zuschlag', z.zuschlag, s.zuschlag ?? G, 'Zuschläge des Lieferanten samt Zuschnitt und Diesel, soweit er sie berechnet');

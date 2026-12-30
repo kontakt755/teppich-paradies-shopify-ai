@@ -5285,7 +5285,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const zeile = kostenfeldZeile(kostenfeld[li?.variant?.id]);
         if (zeile) jePosition.set(li.id, zeile);
       }
-      const ekMitBelegen = (auftraege, zaehlt = () => true) => ({ ...ekErgaenzen(ekListe, [...ekAusBelegen({ auftraege, kaeufe: belege?.kauefe, ekAufschlag }), ...ekAusRechnungen({ zeilen: rechnungen.filter(zaehlt), index, ekAufschlag })]), jePosition });
+      const ohneRaummass = Object.fromEntries(Object.entries(kosten.lieferanten).map(([id, x]) => [id, x.ohneRaummass ?? []]));
+      const ekMitBelegen = (auftraege, zaehlt = () => true) => ({ ...ekErgaenzen(ekListe, [...ekAusBelegen({ auftraege, kaeufe: belege?.kauefe, ekAufschlag, ohneRaummass, ek: ekListe }), ...ekAusRechnungen({ zeilen: rechnungen.filter(zaehlt), index, ekAufschlag, ohneRaummass })]), jePosition });
       const ek = ekMitBelegen(k.modell.auftraege);
       const jetzt = now();
       // Standardweg: der Vermerk "bearbeitet" ohne Weg zaehlt dann nicht - die Zeile nennt die Annahme.

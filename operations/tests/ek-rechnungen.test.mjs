@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { belegpreiseAusXml, ekAusRechnungen, rechnungsIndex, rechnungsZeilen } from '../lib/ek-rechnungen.mjs';
+import { ekErgaenzen } from '../lib/bestell-ampel.mjs';
+import { bestellWarnung, fertigpreis } from '../lib/bestellwarnung.mjs';
 import { belegpreiseFortschreiben } from '../scripts/rechnungen-pruefen.mjs';
 import { belegpreisePfad } from '../lib/rechnungspruefung.mjs';
 import { schreibeEinkaufskosten } from '../scripts/lexikon-export.mjs';
@@ -16,8 +18,9 @@ const position = ([id, name, menge, einheit, betrag]) => `<ram:IncludedSupplyCha
 const cii = (zeilen, summe = zeilen.reduce((a, z) => a + z[4], 0)) => `<?xml version="1.0"?><rsm:CrossIndustryInvoice xmlns:rsm="x" xmlns:ram="y">${zeilen.map(position).join('\n')}
 <ram:ApplicableHeaderTradeSettlement><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>${summe}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:CrossIndustryInvoice>`;
 
-const v = (id, artikelnummer, o = {}) => ({ id, sku: artikelnummer, titel: 'Rot', preis: '119.00', einkauf: { artikelnummer, lieferant: 'X', kollektion: null }, ...o });
+const v = (id, artikelnummer, o = {}) => ({ id, sku: artikelnummer, titel: 'Rot', preis: '119.00', preisJeEinheit: { betrag: Number(o.preis ?? 119), einheit: 'stueck' }, einkauf: { artikelnummer, lieferant: 'X', kollektion: null }, ...o });
 const index = (varianten, o = {}) => rechnungsIndex([{ handle: 'test', titel: 'Testware', varianten, ...o }]);
+const jeM2 = betrag => ({ preisJeEinheit: { betrag, einheit: 'm2' } });
 const zeile = (artikel, einheit, menge, netto, datum = '2099-01-01') => ({ kennungen: [artikel], einheit, menge, netto, datum, quelle: 'Rechnung 1' });
 
 test('XML-Rechnung: nur Warenzeilen mit Artikelnummer und bekannter Einheit; falsche Summe gibt nichts', () => {
@@ -36,7 +39,7 @@ test('Beide Ablagen werden eine Liste; Lieferscheine und Zeilen ohne Datum zaehl
 });
 
 test('Einheiten: Laufmeter ueber die Rollenbreite, m² und Stueck ohne Aufschlag, Gewicht ueber die kg im Titel', () => {
-  const i = index([v('1', 'TEST10001', { rollenbreiteM: 4 }), v('2', 'TEST10002'), v('3', 'TEST10003', { titel: '10 kg' }), v('4', 'TEST10004'), v('5', 'TEST10005')]);
+  const i = index([v('1', 'TEST10001', { rollenbreiteM: 4, ...jeM2(119) }), v('2', 'TEST10002', jeM2(119)), v('3', 'TEST10003', { titel: '10 kg' }), v('4', 'TEST10004'), v('5', 'TEST10005', jeM2(119))]);
   const ek = ekAusRechnungen({ index: i, ekAufschlag: { X: 0.1 }, zeilen: [
     zeile('TEST10001', 'LMT', 2, 80), zeile('TEST10002', 'QM', 2, 22), zeile('TEST10003', 'KG', 20, 66), zeile('TEST10004', 'KG', 20, 66), zeile('TEST10005', 'LMT', 2, 80),
   ] });
@@ -65,10 +68,18 @@ test('Musterprodukte bekommen keinen Preis der Ware', () => {
 test('Belegpreise fortschreiben: je Rechnung einmal, nur Warenlieferanten, privat', t => {
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-belegpreise-'));
   t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(privat, 'r.xml'), cii([['TEST-10001', 'Testboden', 4, 'MTK', 40]]));
+  const monat = (mm, belege) => {
+    const ordner = path.join(privat, 'belege-archiv', '2099', mm);
+    fs.mkdirSync(ordner, { recursive: true });
+    fs.writeFileSync(path.join(ordner, 'r.xml'), cii([['TEST-10001', 'Testboden', 4, 'MTK', 40]]));
+    fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege }));
+  };
   const b = (sha256, o = {}) => ({ sha256, rolle: 'rechnung', art: 'rechnung', xmlDatei: 'r.xml', anbieterSchluessel: 'ware', rechnungsdatum: '2099-01-01', rechnungsnummer: sha256, ...o });
-  const e = { privat, ordner: privat, waren: new Set(['ware']), manifest: { belege: [b('1'), b('2', { anbieterSchluessel: 'strom' }), b('3', { dublette: true }), b('4', { xmlDatei: 'fehlt.xml' })] } };
-  assert.equal(belegpreiseFortschreiben(e), 1);
+  const e = { privat, waren: new Set(['ware']) };
+  monat('02', [b('1'), b('2', { anbieterSchluessel: 'strom' }), b('3', { dublette: true }), b('4', { xmlDatei: 'fehlt.xml' })]);
+  monat('01', [b('5')]);
+  assert.equal(belegpreiseFortschreiben(e), 2, 'auch aeltere Monate des Archivs');
+  assert.deepEqual(fs.readdirSync(path.join(privat, 'rechnungspruefung')), ['belegpreise.json'], 'keine Pruefergebnisse');
   assert.equal(belegpreiseFortschreiben(e), 0, 'zweiter Lauf liest nichts neu');
   const stand = JSON.parse(fs.readFileSync(belegpreisePfad(privat), 'utf8'));
   assert.deepEqual(stand.belege['1'], { datum: '2099-01-01', nummer: '1', zeilen: [{ kennungen: ['TEST10001'], menge: 4, einheit: 'QM', netto: 40 }] });
@@ -84,4 +95,38 @@ test('Kostenfeld: eigene private Datei neben dem Lexikon, 0 zaehlt nicht, alter 
   assert.deepEqual(JSON.parse(fs.readFileSync(datei, 'utf8')).kosten, { a: 4.5 });
   assert.equal(schreibeEinkaufskosten(produkt([{ id: 'a' }]), ziel), null);
   assert.deepEqual(JSON.parse(fs.readFileSync(datei, 'utf8')).kosten, { a: 4.5 });
+});
+
+test('Paketware mit Rechnung nach m²: Preis je Paket ueber den Inhalt, nie der m²-Preis als Paketpreis', () => {
+  // Paket zu 119 Euro, Grundpreis 23,80 je m² -> 5 m² je Paket.
+  const paket = { ...v('1', 'TEST10001', jeM2(23.8)), einkauf: { artikelnummer: 'TEST10001', lieferant: 'X', kollektion: null, bestelleinheit: 'paket' } };
+  const [z] = ekAusRechnungen({ index: index([paket]), zeilen: [zeile('TEST10001', 'QM', 10, 120)] });
+  assert.deepEqual([z.vk_einheit, z.ek_bezug, Math.round(z.ek_vk_einheit * 100) / 100], ['Paket', 12, 60]);
+  const p = { lineItemId: 'l1', orderId: 'o1', titel: 'Testware', handle: 'test', farbe: '', lieferant: 'X', grosshaendlerId: 'TEST10001', sku: 'TEST10001', mengeBestellt: 3, nettoGesamt: 300, ausfuehrung: [], masspruefung: {}, bestellmenge: { menge: 3, einheit: 'paket' } };
+  const ek = ekErgaenzen({ verfuegbar: true, stand: '2099-01-01', zeilen: new Map(), handles: new Map() }, [z]);
+  const d = bestellWarnung({ auftrag: { id: 'o1', name: '#T1', positionen: [p], details: { lieferadresse: { plz: '50000', land: 'Deutschland' }, summen: {} } }, kosten: { lieferanten: {}, kettler: null }, ek, tarif: null, jetzt: new Date('2099-02-01'), immer: true }).details;
+  assert.equal(d.ekSumme, 180, '3 Pakete zu 60, nicht zu 12');
+});
+
+test('Einheiten, die nicht zusammenpassen, geben keinen Preis', () => {
+  const ek = (variante, einheit) => ekAusRechnungen({ index: index([variante]), zeilen: [zeile('TEST10001', einheit, 10, 300)] }).length;
+  assert.equal(ek(v('1', 'TEST10001'), 'QM'), 0, 'Stueckware mit m²-Preis');
+  assert.equal(ek(v('1', 'TEST10001', { rollenbreiteM: 4 }), 'LMT'), 0, 'Stueckware mit Laufmeterpreis');
+  assert.equal(ek(v('1', 'TEST10001', jeM2(119)), 'STK'), 0, 'm²-Ware mit Stueckpreis');
+  assert.equal(ek(v('1', 'TEST10001', jeM2(23.8)), 'STK'), 0, 'Paketware mit Stueckpreis: Paket oder Diele?');
+  assert.equal(ek(v('1', 'TEST10001', { preisJeEinheit: null }), 'QM'), 0, 'ohne Grundpreis');
+});
+
+test('Teppich nach Mass je 0,01 m²: Materialpreis, kein Fertigpreis; m²-Zeile bei Teppichboden sagt nicht, ob Rolle oder Raummass', () => {
+  const i = index([v('1', 'TEST10001', { preis: '0.50', ...jeM2(50) })], { produktgruppe: 'Teppich nach Maß' });
+  const ek = o => ekAusRechnungen({ index: i, zeilen: [zeile('TEST10001', 'QM', 10, 200)], ...o })[0];
+  assert.deepEqual([ek().ek_bezug, ek().ek_vk_einheit, ek().preisart, ek().sicherheit, fertigpreis(ek())], [20, 0.2, 'unklar', 'abgeleitet', null]);
+  i.get('TEST10001')[0].variante.einkauf.kollektion = 'Testlinie';
+  assert.deepEqual([ek({ ohneRaummass: { X: ['Testlinie'] } }).preisart, ek({ ohneRaummass: { X: ['Testlinie'] } }).sicherheit], ['rolle', 'belegt']);
+});
+
+test('Dieselbe Rechnung in beiden Ablagen: die Zeile nach m² mit dem berechneten Zuschlag zaehlt', () => {
+  const i = index([v('1', 'TEST10001', { rollenbreiteM: 4, ...jeM2(119) })]);
+  const [z] = ekAusRechnungen({ index: i, ekAufschlag: { X: 0.1 }, zeilen: [zeile('TEST10001', 'LMT', 1, 40, '2099-01-02'), zeile('TEST10001', 'QM', 4, 42)] });
+  assert.equal(Math.round(z.ek_bezug * 1.1 * 100) / 100, 10.5);
 });

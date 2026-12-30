@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ampelFuer, ekAusBelegen, ekErgaenzen, kostenfeldZeile, vergleiche } from '../lib/bestell-ampel.mjs';
-import { bestellWarnung } from '../lib/bestellwarnung.mjs';
+import { ampelFuer, ekAusBelegen, ekErgaenzen, einkaufUnsicherAus, kostenfeldZeile, vergleiche } from '../lib/bestell-ampel.mjs';
+import { bestellWarnung, preisUnsicher } from '../lib/bestellwarnung.mjs';
 import { gewinnJeKauf } from '../lib/onlineshop-gewinn.mjs';
 import { masspruefung } from '../lib/resolve.mjs';
 import { leseGeprueft, probeText } from '../scripts/bestell-ampel.mjs';
@@ -123,10 +123,10 @@ test('Probe: Treffer, Verpasstes, Fehlalarm und Unbekanntes getrennt', () => {
 });
 
 test('Kostenfeld aus Shopify: nur "vorlaeufig", auch wenn genug bleibt; Verlust bleibt rot', () => {
-  const a = ampelFuer(zeile({ einkaufUnsicher: true }));
+  const a = ampelFuer(zeile({ einkaufUnsicher: 'kostenfeld' }));
   assert.deepEqual([a.stufe, a.vorlaeufig, a.wort], [null, true, 'Vorläufig: bleibt etwa 40 € (40 %)']);
   assert.match(a.titel, /nur aus dem Kostenfeld in Shopify, ohne Beleg/);
-  assert.deepEqual([ampelFuer(zeile({ rohertrag: -20, quote: -0.2, einkaufUnsicher: true })).stufe, ampelFuer(zeile()).vorlaeufig], ['rot', false]);
+  assert.deepEqual([ampelFuer(zeile({ rohertrag: -20, quote: -0.2, einkaufUnsicher: 'kostenfeld' })).stufe, ampelFuer(zeile()).vorlaeufig], ['rot', false]);
   assert.deepEqual([kostenfeldZeile('0.0'), kostenfeldZeile(undefined), kostenfeldZeile('4.5').sicherheit], [null, null, 'hinterlegt']);
 });
 
@@ -152,4 +152,50 @@ test('Stueckware desselben Produkts: derselbe Anteil am Listenpreis, ohne Listen
   const ek = ekErgaenzen({ zeilen: new Map(liste.map(z => [z.artikelnummer, [z]])), handles: new Map([['test', liste]]) }, [{ ...l('SCHMAL', null), bezug: 'Stück', ek_bezug: 6, ek_vk_einheit: 6, sicherheit: 'belegt', quelle: 'Rechnung 1', datum: '2099-01-01' }]);
   const preis = nr => ek.zeilen.get(nr).find(z => z.sicherheit !== 'offen')?.ek_vk_einheit ?? null;
   assert.deepEqual([preis('SCHMAL'), preis('BREIT'), preis('OHNE')], [6, 12, null]);
+});
+
+const grund = (p, ek, o = {}) => einkaufUnsicherAus(bestellWarnung({ auftrag: auftrag('#9', '2099-03-01', [p]), kosten: KOSTEN, ek, tarif: null, jetzt: new Date('2099-03-02'), immer: true, ...o }).details.positionen);
+const listenzeile = o => ({ artikelnummer: 'ART-1', handle: 'test', bezug: 'm²', vk_einheit: 'm²', ek_bezug: 10, ek_vk_einheit: 10, sicherheit: 'belegt', variante: 'Rot / 400 cm', bemerkung: '', ...o });
+const alsListe = zeilen => ({ verfuegbar: true, stand: '2099-01-01', zeilen: new Map([['ART-1', zeilen]]), handles: new Map([['test', zeilen]]) });
+
+test('Vorläufig auch bei abgeleitetem Preis und Widerspruch zum eigenen Beleg; belegter Preis und Rechnung nicht', () => {
+  assert.equal(grund(pos(), alsListe([listenzeile()])), null);
+  assert.equal(grund(pos(), alsListe([listenzeile({ sicherheit: 'abgeleitet' })])), 'abgeleitet');
+  const mitBeleg = (betrag, klasse) => ekAusBelegen({ auftraege: [auftrag('#1', '2099-01-01', [pos()])], kaeufe: { '#1': { klasse, qm_berechnet: 10, kosten: [{ art: 'ware', betrag, klasse }] } } });
+  assert.equal(grund(pos(), ekErgaenzen(alsListe([listenzeile()]), mitBeleg(100, 'R'))), null, 'Beleg bestaetigt die Liste');
+  assert.equal(grund(pos(), ekErgaenzen(alsListe([listenzeile()]), mitBeleg(130, 'R'))), 'widerspruch');
+  const abgeleitet = alsListe([listenzeile({ sicherheit: 'abgeleitet' })]);
+  assert.equal(grund(pos(), ekErgaenzen(abgeleitet, mitBeleg(130, 'R'))), null, 'die Rechnung ersetzt den abgeleiteten Preis');
+  assert.equal(grund(pos(), ekErgaenzen(abgeleitet, mitBeleg(130, 'A'))), 'abgeleitet');
+  assert.equal(abgeleitet.zeilen.get('ART-1')[0].widerspruch, undefined, 'gecachte Liste unveraendert');
+});
+
+test('Raummass-Preis einer Rechnung geht nie auf die Rolle ueber und umgekehrt', () => {
+  const rolle = listenzeile({ sicherheit: 'abgeleitet' });
+  const kettel = listenzeile({ sicherheit: 'abgeleitet', handle: 'test-mass', variante: 'Rot', bemerkung: 'nur Material (Rolle); Verschnitt fehlt' });
+  const wunsch = listenzeile({ sicherheit: 'abgeleitet', artikelnummer: '', variante: 'Rot / Wunschmaß', bemerkung: 'Wunschmaß: EK der 400-cm-Rolle gleicher Farbe' });
+  const liste = { verfuegbar: true, stand: '2099-01-01', zeilen: new Map([['ART-1', [rolle, kettel]]]), handles: new Map([['test', [rolle, wunsch]], ['test-mass', [kettel]]]) };
+  const teppichA = o => teppich({ handle: 'test-mass', mengeBestellt: 600, ausRolleCm: 400, masspruefung: { status: 'ok', einheit: '× 0,01 m²' }, ...o });
+  const wunschPos = pos({ farbe: 'Rot / Wunschmaß', grosshaendlerId: 'UNGEKLAERT', sku: null });
+  const ek = (p, qm, betrag, o = {}) => ekErgaenzen(liste, ekAusBelegen({ auftraege: [auftrag('#1', '2099-01-01', [p])], kaeufe: { '#1': beleg(betrag, { qm_berechnet: qm }) }, ek: liste, ...o }));
+  const rechne = (p, e) => { const d = bestellWarnung({ auftrag: auftrag('#9', '2099-03-01', [p]), kosten: KOSTEN, ek: e, tarif: null, jetzt: new Date('2099-03-02'), immer: true }).details.positionen[0]; return [d.zeile.ek_bezug, d.vollerollenbreite, preisUnsicher(d.zeile)]; };
+
+  // Ohne Raummass-Beleg: Rollenpreis, volle Breite als Verschnitt, sichtbar unsicher.
+  assert.deepEqual(rechne(teppichA(), ekErgaenzen(liste)), [10, 8, 'raummass']);
+  assert.equal(rechne(wunschPos, ekErgaenzen(liste))[2], 'raummass');
+  // 6,15 m² berechnet = das Stueck samt Puffer: Raummass, 14 je m².
+  const raum = ek(teppichA(), 6.15, 86.1);
+  assert.deepEqual(rechne(pos(), raum), [10, null, 'abgeleitet'], 'die Rolle behaelt ihren Preis, kein Widerspruch');
+  // Bestellt wird der guenstigere Weg: 8 m² Rolle zu 10 sind weniger als 6 m² Raummass zu 14.
+  assert.deepEqual(rechne(teppichA(), raum), [10, 8, 'abgeleitet']);
+  // 12 je m²: 72 Euro Raummass schlagen 80 Euro Rolle - nur die Flaeche des Stuecks.
+  const [preis, voll, unsicher] = rechne(teppichA(), ek(teppichA(), 6.15, 73.8));
+  assert.deepEqual([Math.round(preis * 100) / 100, voll, unsicher], [12, null, null]);
+  // Rechnung ueber die volle Breite: Rollenpreis, gilt nicht fuer die Wunschmass-Variante.
+  const vonRolle = ek(teppichA(), 8, 96);
+  assert.equal(vonRolle.raummass.size, 0);
+  assert.equal(rechne(wunschPos, vonRolle)[2], 'raummass');
+  // Wunschmass-Rechnung ohne Artikelnummer: gilt fuer das Produkt im Raummass, nicht fuer die Meterware.
+  const w = ek(wunschPos, 10, 140);
+  assert.deepEqual([rechne(wunschPos, w)[0], rechne(wunschPos, w)[2], rechne(pos(), w)[0]], [14, null, 10]);
 });
