@@ -34,6 +34,29 @@ function breiteWiderspricht(v) {
 const einkaufFehlt = v => !v.wunschmass && v.einkauf?.lieferweg !== 'NO_PROCUREMENT'
   && (!v.einkauf?.lieferant || !(v.einkauf.artikelnummer || v.einkauf.produktname));
 
+/** Ware im Paket: ohne m² je Paket stimmen weder Preis je m² noch Paketrechner. */
+const PAKETWARE = new Set(['Klickvinyl', 'Klebevinyl', 'Laminat', 'Parkett', 'Kork']);
+/** Nur hier gehoert zu jeder Ware ein Musterprodukt. Vinyl zeigt sein Muster anders, Holzboeden gibt es nur auf Anfrage. */
+const MIT_MUSTER = new Set(['Teppichboden', 'Teppich nach Maß']);
+
+const hatTag = (p, ...tags) => (p.musterRegeln?.tags || []).some(t => tags.includes(String(t).trim().toLowerCase()));
+const paketdatenFehlen = p => PAKETWARE.has(p.produktgruppe) && !p.eigenschaften?.qmProPaket;
+/** Staerke und Nutzungsklasse nennt jedes Datenblatt; Parkett hat keine Nutzungsklasse. */
+const technikFehlt = p => PAKETWARE.has(p.produktgruppe)
+  && (!p.eigenschaften?.gesamtstaerke || (p.produktgruppe !== 'Parkett' && !p.eigenschaften?.nutzungsklasse));
+/** Ohne Musterprodukt faellt der Konfigurator still auf das Sammelprodukt zurueck; ein Massteppich darf das Muster seiner Basis nutzen. */
+const musterFehlt = p => MIT_MUSTER.has(p.produktgruppe) && p.muster?.vorhanden === false && !p.musterRegeln?.basisHandle
+  && !hatTag(p, 'ohne-muster', 'zubehoer');
+
+/** Farben ohne eigenes Bild, sobald andere Varianten desselben Produkts eins haben (Profile mit einem Bild fuer alle zaehlen nicht). */
+function farbenOhneBild(varianten) {
+  const farbig = varianten.filter(v => v.farbe);
+  if (!farbig.some(v => v.bild)) return [];
+  const farben = new Map();
+  for (const v of farbig) if (!farben.has(v.farbe) || v.bild) farben.set(v.farbe, v);
+  return [...farben.values()].filter(v => !v.bild);
+}
+
 /**
  * @returns {{produkte:number, varianten:number, befunde:Array<{schluessel:string, regel:string, handle:string,
  *   titel:string, variante?:string, sku?:string}>}} Schluessel haengen an Admin-Adresse, Varianten-ID bzw. SKU -
@@ -54,6 +77,12 @@ export function pruefeProdukte(modell) {
       ...(v ? { variante: v.titel || null, sku: v.sku || null } : {}),
     });
     if (!p.bild && !p.bilder?.length && !(p.varianten || []).some(v => v.bild)) melde('bild');
+    // null = Shopify nennt keine Shopseite: aktiv, aber fuer Kunden nicht da. Fehlt das Feld (alter Export), kein Urteil.
+    if (p.onlineStoreUrl === null) melde('nicht-im-shop');
+    if (paketdatenFehlen(p)) melde('paket');
+    if (technikFehlt(p)) melde('technik');
+    if (musterFehlt(p)) melde('muster');
+    for (const v of farbenOhneBild(varianten)) melde('farbe-bild', v);
     if (istRolle(p, varianten) && !p.eigenschaften?.rollenbreite && !varianten.some(v => v.rollenbreiteM > 0)) melde('rollenbreite');
     for (const v of varianten) {
       if (!(v.preis > 0)) melde('preis', v);
