@@ -58,6 +58,8 @@ export const NACHFASSEN_NACH_TAGEN = ERSTE_NACH_TAGEN;
 export const MUSTER_ANGEKOMMEN_ANNAHME_TAGE = 3;
 /** Historischer Export; Erinnerungen steuert ausschliesslich das vorhandene Nachfassmodell. */
 export const ERGEBNIS_KLAEREN_NACH_TAGEN = 14;
+/** Dringlichkeit der Ampelstufen (lib/ampel.mjs warteAmpel) fuer die Wahl der dringendsten Position. */
+const AMPEL_RANG = { rot: 2, gelb: 1 };
 /** Ware "an Kunden raus": nach so vielen Tagen wird das Abschliessen faellig. */
 export const WARE_ABSCHLIESSEN_NACH_TAGEN = 7;
 
@@ -295,12 +297,14 @@ function eigenerBestand(positionen) {
  * @param {object[]} [opts.ereignisse]  Ereignisse dieses Auftrags (leseVerlauf()[orderId].ereignisse)
  * @param {object|null} [opts.folge]    folgebestellung() - spaetere Warenbestellung desselben Kunden
  * @param {{thema?: string, status?: string}|null} [opts.rueckruf]  Rueckruf zum Auftrag: mit Thema "Muster vermisst" rot
+ * @param {(lieferant: string) => number|null} [opts.lieferzeitFuer]  uebliche Lieferzeit in Werktagen je Lieferant
+ *                                      (Stammdaten) - dieselbe Quelle wie die Listen im Einkauf; ohne Angabe 7/14 Tage
  * @param {string|null} [opts.direktNachfassenSeit]  Einschaltzeitpunkt der Nachfrage-Mail fuer Direktmuster
  *                                      (operations/lib/direktmuster-schalter.mjs); null = aus
  * @param {Date} [opts.jetzt]
  * @returns {{ auftragsart, verlauf, verlaufNotizen, abgeschlossen, naechsterSchritt, direktmuster? }}
  */
-export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, zugestelltLaut = null, rueckruf = null, direktNachfassenSeit = null, jetzt = new Date() } = {}) {
+export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, zugestelltLaut = null, rueckruf = null, direktNachfassenSeit = null, lieferzeitFuer = null, jetzt = new Date() } = {}) {
   const art = auftragsart(auftrag);
   const label = SCHRITT_LABEL[art];
   // Gesperrte Muster, die noch nicht bei uns sind (dieselbe Regel wie die Ampel "Gesperrt" und das To-do
@@ -450,10 +454,12 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   // nicht vom Lieferanten und zaehlt nicht mit.
   const ampeln = bestelltePos
     .filter(p => standVon(p) === 'bestellt' && (p.istMuster || lieferwegVon(p, statusAlle[positionKey(auftrag.id, p.lineItemId)])?.weg !== 'lager'))
-    .map(p => warteAmpel(statusAlle[positionKey(auftrag.id, p.lineItemId)], { jetzt }));
+    // Uebliche Lieferzeit des Lieferanten wie in den Listen ("Je Auftrag", To-dos): nur Ware, Muster bleiben bei 7/14 (#3650).
+    .map(p => warteAmpel(statusAlle[positionKey(auftrag.id, p.lineItemId)], { jetzt, lieferzeitWerktage: lieferzeitFuer?.(p.lieferant) ?? null, art: p.istMuster ? 'muster' : 'ware' }));
   // Termin vorbei geht vor; sonst das laengste Warten. Nur Termine im Plan: keine Ampel (Regel wie bisher).
   const lieferantAmpel = ampeln.filter(a => a.grund === 'termin').reduce((m, a) => dringendereAmpel(m, a), null)
-    || ampeln.filter(a => a.grund === 'wartet').sort((x, y) => y.tage - x.tage)[0]
+    // Je Lieferant gelten eigene Schwellen: erst die Stufe, dann die Tage.
+    || ampeln.filter(a => a.grund === 'wartet').sort((x, y) => (AMPEL_RANG[y.stufe] || 0) - (AMPEL_RANG[x.stufe] || 0) || y.tage - x.tage)[0]
     // Alles im Plan (bestaetigter Termin oder Termin laut AB liegt vor uns): das geht mit, damit der naechste
     // Schritt nicht nach Tagen seit dem letzten Klick "nachhaken" ruft.
     || (ampeln.length && ampeln.every(a => a.grund === 'imPlan') ? ampeln.slice().sort((x, y) => String(y.termin || y.abBis).localeCompare(String(x.termin || x.abBis)))[0] : null);
@@ -477,7 +483,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   // Muster, die ueber uns laufen, haben ihren eigenen naechsten Schritt - die Direktmuster halten ihn nicht auf.
   if (direktmuster && ['bestellt', 'geliefert', 'raus'].includes(verlauf.find(s => s.zustand === 'aktuell')?.schritt)) {
     if (direktmuster.offen.length) {
-      const rest = zeitleiste({ ...auftrag, positionen: direktmuster.offen }, { statusAlle, gepacktAm, gesperrt, jetzt }).naechsterSchritt;
+      const rest = zeitleiste({ ...auftrag, positionen: direktmuster.offen }, { statusAlle, gepacktAm, gesperrt, lieferzeitFuer, jetzt }).naechsterSchritt;
       return { ...ergebnis, naechsterSchritt: rest };
     }
     return { ...ergebnis, naechsterSchritt: direktmusterSchritt(ergebnis, auftrag, jetzt) };
@@ -629,8 +635,10 @@ function naechsterSchrittOhneSperre(stand, { auftrag = null, versand = null, bes
     const kopf = ws === 'problem' ? `Problem: ${sache} seit ${tageText(lt)} bestellt und nicht da`
       : ws === 'nachhaken' ? `Beim Lieferanten nachhaken: ${sache} seit ${tageText(lt)} bestellt`
       : text;
-    const detail = ws ? `Üblich ist weniger als ${WARTE_NACHHAKEN_TAGE} Tage – ab ${WARTE_PROBLEM_TAGE} Tagen ist es ein Problem.` : `Bestellt vor ${tageText(lt)}.`;
-    return rot(schritt('lieferant', kopf + teil, detail, aktion, knopf, ws || 'warten', ws ? lt - WARTE_NACHHAKEN_TAGE : null, lt), ws === 'problem');
+    // Dieselben Schwellen wie die Stufe: mit hinterlegter Lieferzeit die des Lieferanten, sonst 7/14 (#3650).
+    const grenze = (a?.grund === 'wartet' && a.schwellen) || { nachhakenTage: WARTE_NACHHAKEN_TAGE, problemTage: WARTE_PROBLEM_TAGE };
+    const detail = ws ? `Üblich ist weniger als ${grenze.nachhakenTage} Tage – ab ${grenze.problemTage} Tagen ist es ein Problem.` : `Bestellt vor ${tageText(lt)}.`;
+    return rot(schritt('lieferant', kopf + teil, detail, aktion, knopf, ws || 'warten', ws ? lt - grenze.nachhakenTage : null, lt), ws === 'problem');
   };
   // Gesperrtes Muster (kommt nie): vor "bestellen" und vor "beim Lieferanten" - wie das To-do "Muster nicht
   // lieferbar" auf Heute und die Packstation ("Zu klären"). Bis 06.11. stand hier "seit 15 Tagen bestellt und
@@ -810,7 +818,7 @@ export function folgeMerkmale(auftrag) {
  * @param {(auftrag:object)=>string[]|Set<string>|null} [opt.gesperrtFuer] lineItemIds gesperrter Muster je Auftrag
  *        (Mustersperre, im Server aus mustersperre.json - dieselbe Liste wie `gesperrteMuster` der Bestellungen)
  */
-export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, zugestelltLaut = {}, rueckrufe = {}, direktNachfassenSeit = null, jetzt = new Date() } = {}) {
+export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, zugestelltLaut = {}, rueckrufe = {}, direktNachfassenSeit = null, lieferzeitFuer = null, jetzt = new Date() } = {}) {
   const alle = [...(modell?.auftraege ?? []), ...(modell?.testauftraege ?? [])];
   // Folgebestellung ueber alle Erkennungsmerkmale: E-Mail/Telefon (kundenSchluessel) und
   // Name + PLZ der Lieferadresse. Grund (2026-11-22): Kundin bestellte Muster mit privater und
@@ -826,7 +834,7 @@ export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {
   const ergebnis = new Map();
   for (const a of alle) {
     const folge = auftragsart(a) === AUFTRAGSART.MUSTER && !a.testbestellung ? folgebestellung(a, kandidaten(a)) : null;
-    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), zugestelltLaut: zugestelltLaut?.[a.id] || null, rueckruf: rueckrufe?.[a.id] || null, direktNachfassenSeit, jetzt }));
+    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), zugestelltLaut: zugestelltLaut?.[a.id] || null, rueckruf: rueckrufe?.[a.id] || null, direktNachfassenSeit, lieferzeitFuer, jetzt }));
   }
   return ergebnis;
 }

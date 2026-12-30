@@ -1097,7 +1097,14 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     // Zustellung laut Sendungswaechter (GEL meldet sie Shopify nicht). Kaputtes Journal: der Dienst meldet es selbst.
     let zugestelltLaut = {};
     try { zugestelltLaut = zugestelltJeBestellung(leseSendungsJournal(dir)); } catch { /* siehe oben */ }
-    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut,
+    // Uebliche Lieferzeit je Lieferant (Stammdaten): der naechste Schritt rechnet damit wie die Listen (#3650).
+    // Kaputte oder fehlende Stammdaten meldet der Einkauf selbst; dann gelten 7/14 Tage.
+    // stammdatenFuer(): dieselbe Schreibweise der Kennung wie ueberall im Server. Gelesen erst beim ersten Bedarf.
+    let stamm = null;
+    const lieferzeitFuer = (id) => {
+      try { return stammdatenFuer(stamm ??= leseStammdaten(stammdatenPfad(dir)), id).lieferzeitWerktage ?? null; } catch { return null; }
+    };
+    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut, lieferzeitFuer,
       // Rueckruf "Muster vermisst" macht den Auftrag rot; kaputte Ablage: die Rueckrufliste meldet es selbst.
       rueckrufe: (() => { try { return leseRueckrufe(rueckrufePfad(dir)); } catch { return {}; } })(),
       // Nachfrage-Mail fuer Direktmuster nur mit Schalter (Standard aus).

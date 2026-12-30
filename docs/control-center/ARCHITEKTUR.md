@@ -3892,7 +3892,10 @@ gelb, sobald die übliche Lieferzeit abgelaufen ist (Werktage × 7/5, aufgerunde
 Werktage ergeben die bisherigen 7/14. Leere Stammdaten ändern nichts. Die Bestellliste reicht die Angabe über
 `lieferzeitFuer` durch (`zeilenAblauf()`, `einordnung()`, `verzugAmpel()`). Einkauf „Je Lieferant“/„Je Auftrag“,
 Heute und die Packstation rechnen weiter mit 7/14, bis sie dieselbe Angabe durchreichen. Die Umrechnung ist
-vorläufig und nicht vom Inhaber bestätigt.
+vorläufig und nicht vom Inhaber bestätigt. Der nächste Schritt je Auftrag (`zeitleiste()` in
+`operations/lib/auftragsverlauf.mjs`, „Kunden › Zu tun“ und Kundenakte) bekommt dieselbe Angabe vom Server
+(`lieferzeitFuer` aus den Stammdaten): Stufe, „fällig seit“ und der Satz „Üblich ist weniger als … Tage“ kommen
+aus derselben Ampel wie die Liste (#3650). Muster bleiben bei 7/14.
 
 **Warnzeile.** Über der Liste steht „Stand nicht aktuell“, wenn die Bestelldaten älter als ihre Grenze sind
 (`lib/datenstand.mjs`, 30 Minuten) oder der Postfach-/Beleglauf überfällig oder unvollständig ist (`laufStand()`

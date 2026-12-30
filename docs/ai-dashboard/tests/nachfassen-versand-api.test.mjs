@@ -863,3 +863,38 @@ test('Normaler Auftrag, Schalter aus: ein spaeter nach hinten gerutschtes Versan
     assert.deepEqual(await geplant(u, '2026-01-20'), [[`#T${f.nr}`, 'erinnerung']], name);
   }
 });
+
+// #3650 Punkt 1: Die Mail ging auf die Annahme raus, dann brach der Lauf vor der Zeitleiste ab. Der naechste Lauf
+// traegt den Schritt nach - mit dem Vermerk aus dem Protokoll, auch wenn die Lage inzwischen anders aussieht
+// (Versand nachgetragen). Ohne den Vermerk ginge spaeter eine Erinnerung raus, als waere der Versand belegt gewesen.
+test('Direktmuster: Lauf bricht nach dem Mailversand ab - der naechste Lauf traegt den Vermerk "vermutlich" nach, ohne zweite Mail', async () => {
+  const u = umgebung();
+  perMail(u, 2, 3, MO);
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-02T08:00:00Z') });
+  u.postfach(1);
+  u.uhr.jetzt = new Date('2026-01-17T10:00:00Z');
+  const verlaufDatei = path.join(u.dir, 'auftragsverlauf.json');
+  const mails = [];
+  // Abbruch nach dem Versand: die Mail ist raus, die Zeitleiste laesst sich nicht schreiben.
+  const r1 = await u.api.kundenNachfassenSenden({ senden: async (_z, m) => {
+    mails.push(m);
+    fs.rmSync(verlaufDatei, { force: true });
+    fs.mkdirSync(verlaufDatei);
+    return { messageId: '<erste@example.invalid>' };
+  } });
+  fs.rmdirSync(verlaufDatei);
+  assert.equal(mails.length, 1);
+  assert.match(r1.fehler.map(f => f.fehler).join(' '), /E-Mail verschickt, Zeitleiste nicht geschrieben/);
+  assert.deepEqual(leseVersand(versandPfad(u.dir)).sendungen.map(s => [s.orderName, s.status, s.vermutlich]), [['#T2', 'gesendet', true]]);
+  assert.equal(u.nachgefasst(ORDER(2)).zustand, 'offen');
+
+  // Inzwischen traegt jemand den Versand nach: die Bestellung ist jetzt "belegt" faellig, nicht mehr aus der Annahme.
+  setzeStatus(auftragsstatusPfad(u.dir), { orderId: ORDER(2), lineItemId: LINE(3), status: 'raus', actor: 'Mitarbeiter 1', jetzt: new Date('2026-01-12T10:00:00Z') });
+  u.uhr.jetzt = new Date('2026-01-19T10:00:00Z');
+  const r2 = await u.api.kundenNachfassenSenden({ senden: niemals });
+  assert.deepEqual([r2.nachgetragen.map(e => e.orderName), r2.verschickt, r2.fehler], [['#T2'], [], []]);
+  assert.equal(mails.length, 1, 'keine zweite Mail');
+  const n = u.nachgefasst(ORDER(2));
+  assert.deepEqual([n.zustand, n.von, n.vermutlich], ['erledigt', 'automatisch', true]);
+  assert.equal(leseVersand(versandPfad(u.dir)).sendungen.at(-1).status, 'vermerkt');
+});
