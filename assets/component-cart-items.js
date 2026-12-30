@@ -599,7 +599,7 @@ class CartItemsComponent extends Component {
     const zeilen = this.refs.cartItemRows.map((r) => ({
       key: r.dataset.key ?? '',
       properties: { _Gruppe: r.querySelector('[data-tp-gruppe]')?.getAttribute('data-tp-gruppe') ?? '' },
-      abwaehlbar: !!r.querySelector('[data-tp-abwaehlbar]'),
+      abwaehlbar: !!r.querySelector('[data-tp-abwaehlbar]:not([data-tp-abwaehlbar=""])'),
     }));
     const eigene = zeilen.find((z) => z.key === (row.dataset.key ?? ''));
     const G = /** @type {any} */ (window).TPCartGruppen;

@@ -77,13 +77,15 @@ test('die Sperre nennt den Grund im Text', () => {
 // "wird gemeinsam entfernt" steht nur da, solange component-cart-items.js die
 // Gruppe tatsaechlich ueber /cart/update.js loescht (cart-gruppen.test.mjs, J).
 test('der Gruppenhinweis verspricht gemeinsames Entfernen nur, wenn es umgesetzt ist', () => {
-  assert.match(snippet, /Gehört zu \{\{ tp_gz_haupt_titel \| escape \}\}\{% if tp_gz_abwaehlbar == blank %\}; wird gemeinsam entfernt\{% endif %\}/);
+  const hinweis = readFileSync(join(root, 'snippets', 'tp-cart-gruppenhinweis.liquid'), 'utf8');
+  assert.match(snippet, /render 'tp-cart-gruppenhinweis', titel: tp_gz_haupt_titel, abwaehlbar: tp_gz_abwaehlbar/);
+  assert.match(hinweis, /Gehört zu \{\{ titel \| escape \}\}\{% if abwaehlbar == blank %\}; wird gemeinsam entfernt\{% endif %\}/);
   // Freiwillige Zusaetze: dieselben Namen wie istAbwaehlbar() in tp-cart-gruppen.js
   assert.match(snippet, /tp_gz_abwaehlbar = tp_gz_p\['Zu Teppichboden'\] \| default: tp_gz_p\['Zu Bodenbelag'\] \| default: tp_gz_p\['Bohrungen'\]/);
-  assert.match(snippet, /data-tp-abwaehlbar="1"/);
+  assert.match(snippet, /data-tp-abwaehlbar="\{\{ tp_gz_abwaehlbar \| escape \}\}"/);
   const js = readFileSync(join(root, 'assets', 'component-cart-items.js'), 'utf8');
   assert.match(js, /TPCartGruppen/);
   assert.match(js, /zuEntfernen/);
-  assert.match(js, /abwaehlbar: !!r\.querySelector\('\[data-tp-abwaehlbar\]'\)/);
+  assert.ok(js.includes(`abwaehlbar: !!r.querySelector('[data-tp-abwaehlbar]:not([data-tp-abwaehlbar=""])')`), 'leeres Attribut zaehlt nicht');
   assert.match(js, /Theme\.routes\.cart_update_url/);
 });
