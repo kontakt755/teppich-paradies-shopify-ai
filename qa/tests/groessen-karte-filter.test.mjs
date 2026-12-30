@@ -35,9 +35,9 @@ async function karte(werte) {
   return out.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 }
 
-async function folge(labels) {
+async function folge(labels, collection) {
   const filter = { param_name: 'filter.v.option.größe', values: labels.map((label) => ({ label })) };
-  const out = await engine.parseAndRender(read('snippets/tp-filter-folge.liquid'), { filter });
+  const out = await engine.parseAndRender(read('snippets/tp-filter-folge.liquid'), { filter, collection });
   return out.split(';').filter(Boolean).map((i) => labels[Number(i)]);
 }
 
@@ -66,6 +66,30 @@ test('Filter: eckige nach Breite und Laenge, dann rund nach Durchmesser, dann Fe
     'Ø 35 cm rund', 'Ø 150 cm rund', 'Ø 200 cm rund',
     '40 × 60 cm Fellform', '55 × 80 cm Fellform',
   ]);
+});
+
+test('Filter: in "Runde Teppiche" stehen runde Groessen vorn, sonst nicht', async () => {
+  const labels = ['160 × 230 cm', 'Ø 200 cm rund', '60 × 100 cm', 'Ø 80 cm rund', '55 × 80 cm Fellform'];
+  assert.deepEqual(await folge(labels, { handle: 'runde-teppiche' }),
+    ['Ø 80 cm rund', 'Ø 200 cm rund', '60 × 100 cm', '160 × 230 cm', '55 × 80 cm Fellform']);
+  assert.deepEqual((await folge(labels, { handle: 'kinderteppiche' }))[0], '60 × 100 cm');
+});
+
+test('Filter: 160 × 230 cm steht nie hinter "Mehr anzeigen"', async () => {
+  const quelle = read('snippets/list-filter.liquid');
+  const anfang = quelle.indexOf('capture hidden_class');
+  const regel = quelle.slice(anfang, quelle.indexOf('%}', anfang));
+  const klasse = async (label, pos, param = 'filter.v.option.größe', stil = 'vertical') => (await engine.parseAndRender(
+    `{% liquid\n${regel}\n%}{% if hidden_class %}{{ hidden_class }}{% endif %}`,
+    { value: { label }, tp_wg_pos: pos, inital_visible_values: 10, render_show_more: true, filter: { param_name: param }, filter_style: stil },
+  )).trim();
+  assert.equal(await klasse('160 × 230 cm', 19), '');
+  assert.equal(await klasse('160\u00a0×\u00a0230\u00a0cm', 19), '');
+  assert.equal(await klasse('160 × 230 cm', 19, undefined, 'horizontal'), '');
+  assert.equal(await klasse('160 × 220 cm', 18), 'hidden');
+  assert.equal(await klasse('160 × 220 cm', 18, undefined, 'horizontal'), 'mobile:hidden');
+  assert.equal(await klasse('80 × 150 cm', 7), '');
+  assert.equal(await klasse('160 × 230 cm', 19, 'filter.v.m.custom.laeufermass'), 'hidden');
 });
 
 test('Filter: Werte mit geschuetzten Leerzeichen werden wie normale einsortiert', async () => {

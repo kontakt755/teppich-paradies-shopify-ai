@@ -9,12 +9,12 @@
 .layout-panel-flex:has(> .tp-kaufweg-neu) > .divider { display: none; }
 @media screen and (max-width: 749px) {
   .product-information__grid .product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-bn--mobil.tp-bn--mobil { margin-block-start: 0; }
-  .product-information__grid .product-details.product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > :is([class*="color-swatch-picker-"], .tp-kaufweg-neu) { margin-block-start: 18px; }
+  .product-information__grid .product-details.product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > :is([data-tp-farbwahl], .tp-kaufweg-neu) { margin-block-start: 18px; }
 }
 .product-information__grid .product-details.product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-fa { margin-block-start: 12px; }
 /* Der Farbname steht schon in der Farbzeile; hier bleibt nur der Hinweis bei fehlendem Foto. */
 .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-farbanzeige:not(:has(> .tp-farbanzeige__hinweis:not([hidden]))),
-.layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-farbanzeige > :not(.tp-farbanzeige__hinweis) { display: none; }
+.layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-farbanzeige > :is(.tp-farbanzeige__swatch, .tp-farbanzeige__label, .tp-farbanzeige__name, .tp-farbanzeige__nummer) { display: none; }
 
 /* ---- Form: alle Formen in der aufgeklappten Zeile ---- */
 .tp-kaufweg-neu .tp-ek__schritt { margin-bottom: 20px; }

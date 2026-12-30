@@ -165,7 +165,7 @@ function fenster({ bestaetigen = () => true, gespeichert = {} } = {}) {
   const u = { toasts: [], gesendet: [], antworten: [], fragen: [] };
   const speicher = new Map();
   const ctx = {
-    esc, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
+    esc, stehendeHinweise: () => () => {}, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); const a = u.antworten.shift(); if (a?.status) throw Object.assign(new Error(a.message), a); return a; },
     localStorage: { getItem: k => speicher.get(k) ?? gespeichert[k] ?? null, setItem: (k, v) => speicher.set(k, v), removeItem: k => speicher.delete(k), key: () => null, length: 0, ...gespeichert },
     document: { querySelector: () => null }, window: { confirm: t => { u.fragen.push(t); return bestaetigen(t); } }, crypto: globalThis.crypto, Object, JSON, structuredClone,

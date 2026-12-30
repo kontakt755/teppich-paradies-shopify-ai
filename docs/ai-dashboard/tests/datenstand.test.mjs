@@ -72,7 +72,8 @@ test('Menue fuer Mitarbeiter: nur Heute, Kunden, Bestellen, Genossenschaften, Ha
   // Sonderposten seit 06.11.2026: im Laden bucht die verkaufende Person (Inhaber 10.10.); die Restlaenge bleibt Inhabersache.
   // Noch zu schneiden seit 13.11.2026: der Laden schneidet, also sieht ihn jede Rolle.
   // Dolmetscher seit 14.12.2026: Kollegen schreiben dem Abholer direkt (die Dienstkarte darin bleibt Inhabersache).
-  assert.deepEqual(sichtbar.sort(), ['akquise', 'dolmetscher', 'einkauf', 'hausverwaltungen', 'heute', 'hilfe', 'kunden', 'lexikon', 'sonderposten', 'zuschnitt']);
+  // Laden und Ladenpost seit 23.12.2026 ganz oben (Paket CC-ROLLEN-BAU): Arbeitsplatz des Ladens, fuer jede Rolle.
+  assert.deepEqual(sichtbar.sort(), ['akquise', 'dolmetscher', 'einkauf', 'hausverwaltungen', 'heute', 'hilfe', 'kunden', 'laden', 'lexikon', 'post', 'sonderposten', 'zuschnitt']);
   assert.match(html, /data-nav-gruppe="weitere"/);
   assert.ok(!html.includes('id="navMore"'), 'keine pauschale Mehr-Gruppe mehr');
   assert.match(html, /id="datenstandLeiste"/);

@@ -54,7 +54,7 @@ function stoppliste() {
 /** Offene, abgemeldete und kuerzlich erledigte Nachfragen aus den geladenen Bestellzeilen. */
 export function musterNachfassenStand() {
   const zeilen = kunden.bestellungen?.verfuegbar ? kunden.bestellungen.zeilen : [];
-  return musterNachfassen(zeilen, { abgemeldet: stoppliste() });
+  return musterNachfassen(zeilen, { abgemeldet: stoppliste(), gehalten: heuteDaten.musterTexte?.versand?.letzterLauf?.gehalten });
 }
 
 function kontaktText(k) {
@@ -97,8 +97,9 @@ function zeile(e, texte, lesend, erste, automatisch, laeuft) {
     </div>`;
   const wann = e.stufe === 'erinnerung'
     ? `erste Nachfrage ${tageText(e.tage)}${e.zuletzt?.von ? ` (${esc(vonText(e.zuletzt.von))})` : ''}`
-    : `verschickt ${tageText(e.tage)}`;
-  const naechsterLauf = laeuft && k.weg === 'email' ? '<div class="s">Geht beim nächsten Lauf automatisch per E-Mail raus.</div>' : '';
+    : e.vermutlich ? `vermutlich beim Kunden seit ${e.tage} Tagen` : `verschickt ${tageText(e.tage)}`;
+  const naechsterLauf = e.grund ? `<div class="s heute-mn-warn">${esc(e.grund)} – es geht nichts automatisch raus. Bitte prüfen, dann selbst senden oder „Nicht nötig“.</div>`
+    : laeuft && k.weg === 'email' ? '<div class="s">Geht beim nächsten Lauf automatisch per E-Mail raus.</div>' : '';
   return `<div class="heute-mn-zeile" data-mn="${esc(e.orderId)}">
     <div class="heute-mn-kopf">
       <div class="heute-mn-text">
@@ -200,6 +201,7 @@ export function nachfrageMailsZeile(stand, offen) {
     } else if (stand.offen.length) warn.push(`${stand.offen.length} fällig, automatischer Versand läuft nicht`);
     else teile.push('nichts fällig · automatischer Versand läuft nicht');
     if (auto.ohneWeg.length) teile.push(`${auto.ohneWeg.length} ohne E-Mail`);
+    if (stand.pruefen?.length) warn.push(`${stand.pruefen.length} bitte prüfen, keine automatische Mail`);
     if (stand.erledigt.length) teile.push(`${stand.erledigt.length} in den letzten Tagen erledigt`);
   }
   if (laeuft && lauf?.fehler) warn.push(`${plural(lauf.fehler, 'Fehler', 'Fehler')} im letzten Lauf`);
@@ -221,21 +223,23 @@ export function musterNachfassenBlock(stand, { eingebettet = false } = {}) {
   const antworten = t?.antwortHinweise || [];
   const abgleichFehler = t?.abgleichFehler || null;
   const gekauft = stand.gekauft || [];
-  const leer = !stand.offen.length && !stand.erledigt.length && !abgemeldet.length && !gekauft.length && !antworten.length && !abgleichFehler;
+  const pruefen = stand.pruefen || [];
+  const leer = !stand.offen.length && !pruefen.length && !stand.erledigt.length && !abgemeldet.length && !gekauft.length && !antworten.length && !abgleichFehler;
   if (leer && !eingebettet) return '';
   const texte = t?.verfuegbar ? t.texte : null;
   const automatisch = Boolean(t?.versand?.eingerichtet);
   const laeuft = versandLaeuft(t);
   const lesend = istNurLesend();
   // Fehlt die Vorlage, geht es trotzdem: Liste und Knopf funktionieren, nur ohne Textvorschlag.
-  const hinweis = stand.offen.length && t && !t.verfuegbar ? `<p class="heute-hinweis">Ohne Textvorschlag: ${esc(t.hinweis || 'Textvorlage nicht geladen.')}</p>` : '';
+  const hinweis = (stand.offen.length || pruefen.length) && t && !t.verfuegbar ? `<p class="heute-hinweis">Ohne Textvorschlag: ${esc(t.hinweis || 'Textvorlage nicht geladen.')}</p>` : '';
   const kopf = eingebettet ? '' : `<div class="heute-block-kopf"><h2 id="heuteMuster">Automatische Nachfrage-Mails</h2><span>${stand.offen.length ? `${plural(stand.offen.length, 'Kunde', 'Kunden')} offen` : 'alles nachgefasst'}</span></div>`;
   return `<section class="heute-block heute-mn" ${eingebettet ? 'aria-label="Automatische Nachfrage-Mails"' : 'aria-labelledby="heuteMuster"'}>
     ${kopf}
-    <p class="heute-mn-regel">Erste E-Mail ab ${ERSTE_NACH_TAGEN} Tagen nach dem Versand, höchstens eine Erinnerung ${ERINNERUNG_NACH_TAGEN} Tage danach. Anrufen nur bei Rückrufwunsch.</p>
+    <p class="heute-mn-regel">Erste E-Mail ab ${ERSTE_NACH_TAGEN} Werktagen nach dem Versand, höchstens eine Erinnerung ${ERINNERUNG_NACH_TAGEN} Tage danach. Anrufen nur bei Rückrufwunsch.</p>
     ${versandZeile(t?.versand, stand.offen.length)}
     ${abgleichFehler ? `<p class="notice warn">Postfach-Suche fehlgeschlagen: ${esc(abgleichFehler)}. Solange das so ist, verschickt der Lauf nichts.</p>` : ''}
     ${antworten.length ? `<div class="heute-mn-erledigt"><p class="heute-mn-unter">Aus dem Postfach – bitte lesen</p>${antworten.map(antwortZeile).join('')}</div>` : ''}
+    ${pruefen.length ? `<div class="heute-mn-liste"><p class="heute-mn-unter">Bitte prüfen – hier geht nichts automatisch raus</p>${pruefen.map(e => zeile(e, texte, lesend, false, automatisch, laeuft)).join('')}</div>` : ''}
     ${stand.offen.length ? `<div class="heute-mn-liste">${stand.offen.map((e, i) => zeile(e, texte, lesend, i === 0, automatisch, laeuft)).join('')}</div>` : ''}
     ${hinweis}
     ${gekauft.length ? `<div class="heute-mn-erledigt"><p class="heute-mn-unter">Schon gekauft – keine Nachfrage nötig</p>${gekauft.map(gekauftZeile).join('')}</div>` : ''}

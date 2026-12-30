@@ -117,6 +117,9 @@ const engine = new Liquid({ templates: {
   'tp-musteroption': liquidSource('snippets/tp-musteroption.liquid'),
   'tp-teppich-max-breite': liquidSource('snippets/tp-teppich-max-breite.liquid'),
   'tp-suchfarbe-variante': liquidSource('snippets/tp-suchfarbe-variante.liquid'),
+  'tp-groessenfilter-karte': liquidSource('snippets/tp-groessenfilter-karte.liquid'),
+  'tp-groessenfilter-werte': liquidSource('snippets/tp-groessenfilter-werte.liquid'),
+  'tp-groessenfilter-variante': liquidSource('snippets/tp-groessenfilter-variante.liquid'),
   'tp-suchfarbe-gruppen': liquidSource('snippets/tp-suchfarbe-gruppen.liquid'),
 } });
 const card = liquidSource('blocks/tp-card-actions.liquid');

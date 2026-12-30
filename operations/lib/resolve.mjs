@@ -141,6 +141,15 @@ export function grosshaendlerId({ variantMetafelder, produktMetafelder, sku }) {
 }
 
 /**
+ * Lieferant aus den Altfeldern im Namensraum "lieferant" (Quelle der Grosshaendler-ID, sonst bevorzugt).
+ * Nur a gilt; jedes andere Altfeld bleibt UNGEKLAERT, damit keine Bestellung geraten wird.
+ */
+export function lieferantAusAltfeldern({ quelle, bevorzugt } = {}) {
+  const alt = String(quelle ?? '').match(/lieferant_([a-z])_artikelnummer/)?.[1] ?? String(bevorzugt ?? '').trim().toLowerCase();
+  return alt === 'a' ? 'A' : UNGEKLAERT;
+}
+
+/**
  * Masspruefung einer Zeile. Gibt {status, soll, einheit, ist} zurueck;
  * status: 'ok' | 'abweichung' | 'unlesbar' | 'waise' | '' (keine berechnete Zeile).
  *
@@ -166,6 +175,10 @@ export function masspruefung({ props, quantity, hundertstel, laengenware = false
   const zu = leer(p['Zu Teppich']) ? p['Zu Teppichboden'] : p['Zu Teppich'];
 
   const ergebnis = { status: '', soll: 0, einheit: '', ist: qty };
+  // Mindestpreis hebt die berechnete Menge ueber das Fertigmass. "Fläche (abgerechnet)" nennt sie fuer einen Teppich
+  // ("0,91 m² (Mindestpreis, gewünscht 0,40 m²)"); die Kostenrechnung (bestellwarnung.mjs) vergleicht die Menge damit.
+  const abgerechnet = p['Mindestpreis'] === 'angewendet' ? /^\s*(\d+(?:,\d+)?)\s*m²/.exec(p['Fläche (abgerechnet)'] ?? '') : null;
+  if (abgerechnet) ergebnis.mindestpreisM2 = Number(abgerechnet[1].replace(',', '.'));
   const bewerten = (soll, einheit, grenze = soll) => {
     ergebnis.soll = soll;
     ergebnis.einheit = einheit;
@@ -615,13 +628,13 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     // Puffer nur, wenn gekettelt wird: "ohne Einfassung" (Raummass) braucht die Rolle nur in Fertigbreite.
     : basisRolleWaehlen(variant?.product?.basisRollen, eingaben.masse,
       !leer(props.Einfassung) && !/gekettelt/i.test(String(props.Einfassung)) ? 0 : KETTEL_PUFFER_CM);
+  const altfeldQuelle = gh.quelle;
   if (rolle) {
     eingaben.ausRolleCm = rolle.rolleCm;
     // Rollenidentitaet immer uebernehmen, auch bei gleicher Artikelnummer (die breitere Rolle kann andere Link-/Namensfelder tragen).
     // Alle Felder der Rolle gemeinsam ersetzen - nie Artikel der einen und Link/Name der anderen Rolle.
-    // Der Lieferant bleibt: kam er nur aus lieferant_X_artikelnummer, geht er mit der Quelle sonst verloren.
-    const ausQuelle = String(gh.quelle ?? '').match(/lieferant_([a-d])_artikelnummer/)?.[1];
-    if (ausQuelle && (leer(einkauf.lieferant) || einkauf.lieferant === UNGEKLAERT)) einkauf.lieferant = ausQuelle.toUpperCase();
+    // Der Lieferant bleibt: kam er nur aus den Altfeldern, geht er mit der Quelle sonst verloren.
+    if (leer(einkauf.lieferant) || einkauf.lieferant === UNGEKLAERT) einkauf.lieferant = lieferantAusAltfeldern({ quelle: altfeldQuelle, bevorzugt: vm?.lieferant?.bevorzugt });
     for (const k of ROLLEN_IDENTITAET) einkauf[k] = rolle.einkauf[k] ?? UNGEKLAERT;
     if (rolle.einkauf.artikelnummer !== gh.id) {
       gh.id = rolle.einkauf.artikelnummer;
@@ -640,6 +653,8 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     produkt,
     grosshaendlerId: gh.id,
     grosshaendlerIdQuelle: gh.quelle,
+    // Quelle vor der Rollenwahl - daran haengt der Lieferant (lieferantFuer), nicht an der Rolle.
+    altfeldQuelle,
     eingaben,
     masspruefung: pruefung,
     // Festpreis-Zeile: der Zuschlag steckt im Festpreis, den der Server aus Shopify-Daten rechnet; es gibt

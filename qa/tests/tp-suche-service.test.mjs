@@ -19,6 +19,7 @@ const engine = new Liquid({
   templates: {
     'tp-suche-service-ziele': ohneDoc(lies('snippets/tp-suche-service-ziele.liquid')),
     'tp-suche-thema': ohneDoc(lies('snippets/tp-suche-thema.liquid')),
+    'tp-suche-thema-links': ohneDoc(lies('snippets/tp-suche-thema-links.liquid')),
     'tp-suche-masse': ohneDoc(lies('snippets/tp-suche-masse.liquid')),
     'tp-suche-produktzeile': '',
     price: '',
@@ -30,12 +31,26 @@ const ziele = async (begriff) =>
   (await engine.parseAndRender("{% render 'tp-suche-service-ziele', begriff: b %}", { b: begriff })).trim();
 
 test('Service-Woerter fuehren zu Kontakt und Verlegeservice', async () => {
-  for (const b of ['öffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'wann geöffnet', 'adresse', 'Anfahrt', 'anschrift']) {
+  for (const b of ['öffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'wann geöffnet', 'adresse', 'Anfahrt', 'anschrift', 'standort', 'Standorte', 'filiale', 'filialen']) {
     assert.equal(await ziele(b), 'kontakt,', b);
+  }
+  for (const b of ['versandkosten', 'Versandkosten Teppich', 'lieferkosten']) {
+    assert.equal(await ziele(b), 'versand-lieferung,', b);
   }
   for (const b of ['verlegung', 'Verlegung Teppichboden', 'teppich verlegen lassen', 'Aufmaß', 'aufmass']) {
     assert.equal(await ziele(b), 'liefer-verlegeservice,', b);
   }
+});
+
+// Kundentest 29.12.2026: "treppe verlegen" zeigte nur Produkte.
+test('Treppe belegen oder verlegen fuehrt zuerst zur Treppenseite', async () => {
+  for (const b of ['treppe verlegen', 'Treppe belegen', 'treppen belegen lassen', 'treppenstufen verlegen']) {
+    assert.equal(await ziele(b), 'treppenverlegung,', b);
+  }
+  for (const b of ['Treppenverlegung', 'treppe verlegen lassen']) {
+    assert.equal(await ziele(b), 'treppenverlegung,liefer-verlegeservice,', b);
+  }
+  for (const b of ['treppenkante', 'treppenbelag', 'treppe', 'teppich verlegen']) assert.equal(await ziele(b), '', b);
 });
 
 // Runde 2, #82: Wer zurueckgeben oder reklamieren will, bekam nur Produkte.
@@ -62,6 +77,7 @@ test('Produktsuchen bleiben ohne feste Seitentreffer', async () => {
 });
 
 const seiten = {
+  'versand-lieferung': { handle: 'versand-lieferung', url: '/pages/versand-lieferung', title: 'Versand & Lieferung' },
   kontakt: { handle: 'kontakt', url: '/pages/kontakt', title: 'Kontakt' },
   'liefer-verlegeservice': { handle: 'liefer-verlegeservice', url: '/pages/liefer-verlegeservice', title: 'Liefer- & Verlegeservice' },
   'vertrag-widerrufen': { handle: 'vertrag-widerrufen', url: '/pages/vertrag-widerrufen', title: 'Vertrag widerrufen' },
@@ -91,6 +107,10 @@ test('Schnellsuche: Service-Seite steht oben, auch ohne Shopify-Treffer', async 
   const leer = await schnellsuche('verlegung');
   assert.match(leer, /href="\/pages\/liefer-verlegeservice"/);
   assert.doesNotMatch(leer, /nichts Passendes gefunden/);
+});
+
+test('Schnellsuche: Versandkosten zeigt die Versandseite', async () => {
+  assert.match(await schnellsuche('versandkosten'), /href="\/pages\/versand-lieferung"/);
 });
 
 test('Schnellsuche: dieselbe Seite steht nicht doppelt da', async () => {

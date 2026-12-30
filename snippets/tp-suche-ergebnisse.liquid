@@ -258,16 +258,29 @@
   {%- else -%}
     {%- if tp_se_q_anzahl > 0 or tp_se_fest_anzahl > 0 or tp_se_thema_k.size > 0 or tp_se_masse_anzahl > 0 -%}
       <div class="tp-se__block tp-se__block--vorschlaege" role="group" aria-label="Suchvorschläge">
-        {%- if tp_se_masse_anzahl > 0 -%}{{ tp_se_masse }}{%- endif -%}
+        {%- comment -%} Bei Matten steht Sauberlauf vor den Teppichgroessen, sonst das Mass zuerst. {%- endcomment -%}
+        {%- if tp_se_thema_k[0] != 'zubehoer-sauberlauf' -%}{{ tp_se_masse }}{%- endif -%}
         {%- if tp_se_thema_k.size > 0 -%}
           <h3 class="tp-se__h">{% if tp_se_thema_k.size > 1 %}Passende Kategorien{% else %}Passende Kategorie{% endif %}</h3>
           {%- assign tp_se_thema_klasse = 'tp-se__liste tp-se__liste--chips predictive-search-results__list' -%}
           <ul class="{{ tp_se_thema_klasse }}" role="presentation">
             {%- for tp_se_th in tp_se_thema_k -%}
-              <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="thema" href="{{ collections[tp_se_th].url }}">{{ collections[tp_se_th].title | escape }}</a></li>
+              {%- liquid
+                assign tp_se_th_url = collections[tp_se_th].url
+                assign tp_se_th_text = collections[tp_se_th].title
+                if forloop.first and tp_se_thema[2] != blank
+                  assign tp_se_th_groesse = 'Ø ' | append: tp_se_thema[2] | append: ' cm'
+                  assign tp_se_th_wert = tp_se_th_groesse | append: ' rund' | url_encode
+                  assign tp_se_th_param = 'filter.v.option.größe' | url_encode
+                  assign tp_se_th_url = tp_se_th_url | append: '?' | append: tp_se_th_param | append: '=' | append: tp_se_th_wert | append: '&filter.v.availability=1'
+                  assign tp_se_th_text = tp_se_th_text | append: ', ' | append: tp_se_th_groesse
+                endif
+              -%}
+              <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="thema" href="{{ tp_se_th_url | escape }}">{{ tp_se_th_text | escape }}</a></li>
             {%- endfor -%}
           </ul>
         {%- endif -%}
+        {%- if tp_se_thema_k[0] == 'zubehoer-sauberlauf' -%}{{ tp_se_masse }}{%- endif -%}
         {%- if tp_se_fest_anzahl > 0 -%}
           <h3 class="tp-se__h">Service</h3>
           <ul class="tp-se__liste tp-se__liste--links predictive-search-results__list" role="presentation">
@@ -418,7 +431,7 @@
     gap: 2px;
   }
 
-  .tp-se__liste--chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  ul.tp-se__liste--chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 
   .tp-se__chip {
     display: inline-flex;
@@ -535,6 +548,10 @@
     white-space: nowrap;
     line-height: 1.25;
   }
+
+  /* Beispielmass unter dem Preis ("z. B. 60 x 90 cm, inkl. Zuschnitt und Pauschale") darf
+     umbrechen, sonst schneidet das Handy es rechts ab. Die Preiszeile bleibt zusammen. */
+  .tp-se__preis .tp-ab-preis__grund { white-space: normal; }
 
   .tp-se__preis .price__sale { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; align-items: baseline; }
   .tp-se__preis .tp-rabatt-badge { display: none; }

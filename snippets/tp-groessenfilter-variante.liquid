@@ -1,0 +1,78 @@
+{%- doc -%}
+  Variante der Karte bei aktivem Groessenfilter (Kundentest 2026-12-29): Wer 160 x 230 cm
+  filterte, sah "ab" Preis der kleinsten Groesse, die Karte verlinkte aber die gefilterte.
+  Aufrufer: snippets/tp-suchfarbe-variante (Bild, Links, Rabatt-Badge) und
+  snippets/price.liquid (Preis). Beide bekommen so dieselbe Variante.
+
+  Eine Groesse aktiv: die uebergebene Variante, wenn sie passt und lieferbar ist, sonst
+  die guenstigste lieferbare dieser Groesse. Mehrere: die guenstigste lieferbare der
+  gewaehlten. Nur in der gewaehlten Farbe, solange es sie in einer der Groessen gibt.
+  Ist keine gewaehlte Groesse lieferbar: eine ausverkaufte passende mit einem Satz
+  statt eines Preises. Nie der Preis einer nicht gewaehlten Groesse.
+
+  Ausgabe: "<Position in product.variants, ab 0>|<HTML vor dem Preis>|lieferbar",
+  "<Position>|<Satz>|ausverkauft" oder nichts (kein Groessenfilter).
+
+  @param {object} product - Produkt der Karte
+  @param {object} variant - bisher gewaehlte Variante der Karte
+  @param {number} [farbindex] - Index der Farboption
+  @param {string} [farbwert] - gewaehlte Farbe
+{%- enddoc -%}
+{%- liquid
+  capture tp_gf_groessen
+    render 'tp-groessenfilter-werte', product: product
+  endcapture
+  assign tp_gf_groessen = tp_gf_groessen | strip
+  if tp_gf_groessen != ''
+    assign tp_gf_liste = tp_gf_groessen | remove_first: '|' | split: '|'
+    assign tp_gf_option = product.options_by_name['Größe']
+    assign tp_gf_index = tp_gf_option.position | minus: 1
+    assign tp_gf_wahl = -1
+    assign tp_gf_weg = -1
+    assign tp_gf_preis = nil
+    # Runde 2 ohne Farbe: nur, wenn es die Farbe in keiner gewaehlten Groesse gibt
+    for tp_gf_runde in (1..2)
+      for tp_gf_v in product.variants
+        if tp_gf_runde == 1 and farbwert != nil and tp_gf_v.options[farbindex] != farbwert
+          continue
+        endif
+        assign tp_gf_mass = tp_gf_v.options[tp_gf_index] | replace: ' ', ' ' | replace: ' ', ' ' | strip | prepend: '|' | append: '|'
+        unless tp_gf_groessen contains tp_gf_mass
+          continue
+        endunless
+        if tp_gf_v.available == false
+          if tp_gf_weg < 0 or tp_gf_v.id == variant.id
+            assign tp_gf_weg = forloop.index0
+          endif
+          continue
+        endif
+        if tp_gf_liste.size == 1 and tp_gf_v.id == variant.id
+          assign tp_gf_wahl = forloop.index0
+          break
+        endif
+        if tp_gf_preis == nil or tp_gf_v.price < tp_gf_preis
+          assign tp_gf_preis = tp_gf_v.price
+          assign tp_gf_wahl = forloop.index0
+        endif
+      endfor
+      if tp_gf_wahl >= 0 or tp_gf_weg >= 0
+        break
+      endif
+    endfor
+
+    # &#32; = Leerzeichen, an dem die Zeile umbrechen darf
+    assign tp_gf_mass = tp_gf_liste | first | escape | replace: ' ', '&nbsp;' | append: ':&#32;'
+    if tp_gf_wahl >= 0
+      if tp_gf_liste.size > 1
+        assign tp_gf_mass = 'ab&nbsp;'
+      endif
+      echo tp_gf_wahl | append: '|' | append: tp_gf_mass | append: '|lieferbar'
+    elsif tp_gf_weg >= 0
+      assign tp_gf_satz = tp_gf_mass | append: 'ausverkauft'
+      if tp_gf_liste.size > 1
+        assign tp_gf_satz = 'Gewählte Größen ausverkauft'
+      endif
+      echo tp_gf_weg | append: '|' | append: tp_gf_satz | append: '|ausverkauft'
+    endif
+  endif
+-%}

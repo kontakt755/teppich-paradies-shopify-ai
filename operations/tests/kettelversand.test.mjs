@@ -22,9 +22,18 @@ test('Gemeinsame Rolle braucht fertige Teppiche und ausdrückliche Packbestätig
  const dir=umgebung(t);assert.throws(()=>aendereKettelversand(dir,{revision:0,aktion:'paket',paket},config),/fertig/);
  const revision=bereit(dir);
  for(const p of [{...paket,positionen:'a'},{...paket,gemessen:false},{...paket,zusammenGerollt:false},{...paket,gewicht:0},{...paket,positionen:['a','fremd']}])assert.throws(()=>aendereKettelversand(dir,{revision,aktion:'paket',paket:p},config));
+ assert.throws(()=>aendereKettelversand(dir,{revision,aktion:'paket',paket:{...paket,gemessen:false}},config),e=>/messen/.test(e.message)&&!/wiegen/.test(e.message));
  const a=aendereKettelversand(dir,{revision,aktion:'paket',paket},config);assert.equal(a.pakete.length,1);assert.equal(a.pakete[0].gewicht,12);assert(a.pakete[0].zusammenGerollt);
  assert.throws(()=>aendereKettelversand(dir,{revision:a.revision,aktion:'paket',paket:{...paket,positionen:['a']}},config),/anderen Packstück/);
  assert.equal(leseKettelversand(dir).auftraege[auftrag.id].pakete.length,1);
+});
+test('Geschätztes Gewicht steht getrennt von den gemessenen Maßen, ohne Angabe bleibt das Feld weg',t=>{
+ for(const [angabe,erwartet] of [[true,true],[false,false],[undefined,undefined],['ja',undefined]]){
+  const dir=umgebung(t),revision=bereit(dir);
+  aendereKettelversand(dir,{revision,aktion:'paket',paket:{...paket,gewichtGeschaetzt:angabe}},config);
+  const p=leseKettelversand(dir).auftraege[auftrag.id].pakete[0];
+  assert.equal(p.gewichtGeschaetzt,erwartet);assert.equal('gewichtGeschaetzt' in p,erwartet!==undefined);assert.equal(p.gemessen,true);
+ }
 });
 test('Keine erfundene Marke bei fehlenden Tarifen; versendete und stornierte Aufträge gesperrt',t=>{
  const dir=umgebung(t);const revision=bereit(dir);const a=aendereKettelversand(dir,{revision,aktion:'paket',paket},config);
@@ -49,7 +58,16 @@ test('Gemessene Packmaße und Gewicht wählen GLS/GEL über den vorhandenen Rech
  const grenze=packVergleich({...paket,laenge:206,breite:15,hoehe:15},t,opts);assert.equal(grenze.empfehlung,'GLS','206 cm Rolle = 204 cm kurze Seite: GLS');assert.equal(packVergleich({...paket,laenge:207,breite:15,hoehe:15},t,opts).empfehlung,'GEL');
  const gross=packVergleich({...paket,laenge:250},t,opts);assert.equal(gross.gls.netto,null);assert.equal(gross.empfehlung,'GEL');
  const schwer=packVergleich({...paket,gewicht:41},t,opts);assert.equal(schwer.gls.netto,null);assert.equal(schwer.empfehlung,'GEL');
- const alt=packVergleich(paket,{...t,saetze:{...t.saetze,'GLS gültig bis':'2020-01-01','GEL gültig bis':'2020-01-01'}},opts);assert.equal(alt.empfehlung,null);
+ const alt=packVergleich(paket,{...t,saetze:{...t.saetze,'GLS gültig bis':'2020-01-01','GEL gültig bis':'2020-01-01'}},opts);
+ assert.equal(alt.empfehlung,'GLS','abgelaufener Diesel: mit dem letzten Wert weiter statt kein Preis');assert.equal(alt.gls.netto,klein.gls.netto);assert.match(alt.hinweise.join(),/GLS: Dieselzuschlag galt nur bis 01\.01\.2020/);assert.doesNotMatch(klein.hinweise.join(),/Dieselzuschlag/);
+});
+test('Packvergleich rechnet mit dem Depot-Avis, wie es auf den Rechnungen steht',()=>{
+ const {b,t}=basis();for(const f of t.felder)f.wert=b[f.zeile];
+ t.saetze['GEL Avis technisch']=1;t.saetze['GEL Avis Depot']=9;for(const f of t.felder)if(f.zeile===22)f.wert='Auto';
+ const mit=packVergleich({...paket,laenge:250},t,{zielPlz:'16515',abholPlz:'16515'}).gel.netto;
+ t.saetze['GEL Avis Depot']=1;
+ const ohne=packVergleich({...paket,laenge:250},t,{zielPlz:'16515',abholPlz:'16515'}).gel.netto;
+ assert(mit>ohne+7.9,`${mit} gegen ${ohne}`);
 });
 test('Echter Schein wird getrennt erfasst und sperrt Packstückänderungen',tst=>{
  const dir=umgebung(tst),{b,t}=basis();for(const f of t.felder)f.wert=b[f.zeile];

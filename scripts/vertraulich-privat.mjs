@@ -10,6 +10,7 @@
  * belege-archiv/JJJJ/MM/manifest.json; Werbe- und Haendlerkonto aus vertraulich-guard.json, Feld `kontonummern`.
  *
  * Nicht gesucht werden einzelne Vor- oder Nachnamen, blosse Bestellnummern und Packstationen: die treffen zufaellig.
+ * Gemessen am 24.12.2026: Nachnamen allein 16.410 Treffer im Bestand, nur nach Anrede oder "Kunde" 6, alle erfundene Beispiele.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -142,7 +143,21 @@ const MAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 const RUF = /(?<![\p{L}\p{N}])(?:\+|00)?\d[\d\s/().-]{6,24}\d(?![\p{L}\p{N}])/gu;
 const KENNUNG = /[\p{L}\p{N}]+(?:[-/._ ]{1,3}[\p{L}\p{N}]+)*/gu;
 /** Leerzeichen, Trenner, Fettung - und die Grenze zweier Felder: "A","B" | A | B | A;B. */
-const NAMENSLUECKE = /^(?:[*_]{0,2}(?:[\s_.+/-]|\s{1,3}|&nbsp;)[*_]{0,2}|["'`*]{0,2}\s*[,;|]\s*["'`*]{0,2})$/;
+const NAMENSLUECKE = /^(?:[*_]{0,2}(?:[\s_.+/-]|\s{1,3})[*_]{0,2}|["'`*]{0,2}\s*[,;|]\s*["'`*]{0,2})$/;
+/** Geschuetztes Leerzeichen als Zeichen, in HTML und als Escape: ohne Ersatz zaehlt "nbsp" als eigenes Wort zwischen den Namen. */
+const GESCHUETZT = /[\u00a0\u202f]|&nbsp;|&#0*160;|&#x0*a0;|\\u00a0|\\xa0/g;
+/** Ein Zeichen samt Akzenten oder ein geschuetztes Leerzeichen in jeder Schreibweise. */
+const ZEICHEN = new RegExp(`${GESCHUETZT.source}|\\P{M}\\p{M}*|\\p{M}+`, 'giu');
+/** Stelle in der geglaetteten Zeile -> Stelle im Original: "ä" wird dort laenger, "&nbsp;" kuerzer. */
+function originalStelle(zeile, stelle, glaette) {
+  let n = 0;
+  for (const m of zeile.matchAll(ZEICHEN)) {
+    const l = glaette(m[0]).length;
+    if (n + l > stelle) return m.index;
+    n += l;
+  }
+  return stelle;
+}
 const VORNAME = /(?:vor_?name|first_?name)["'`]?\s*[:=]\s*["'`]?([\p{L}][\p{L} -]*)/iu;
 const NACHNAME = /(?:nach_?name|last_?name|familien_?name|surname)["'`]?\s*[:=]\s*["'`]?([\p{L}][\p{L} -]*)/iu;
 
@@ -150,7 +165,8 @@ const NACHNAME = /(?:nach_?name|last_?name|familien_?name|surname)["'`]?\s*[:=]\
 export function sucheKunden(zeile, a, glatt) {
   const funde = new Map();
   const melde = (was, von) => { if (!funde.has(`${was}:${von}`)) funde.set(`${was}:${von}`, { was, spalte: von + 1 }); };
-  const g = klein(zeile, glatt);
+  const glaette = (t) => klein(t, glatt).replace(GESCHUETZT, ' ');
+  const g = glaette(zeile);
   const w = worte(g);
 
   if (a.namen.size || a.strassen.size) {
@@ -182,7 +198,7 @@ export function sucheKunden(zeile, a, glatt) {
   if (a.mails.size && g.includes('@')) for (const m of g.matchAll(MAIL)) if (a.mails.has(m[0].replace(/^[.%+-]+/, ''))) melde('Kunden-Mailadresse', m.index);
   if (a.telefone.size) for (const m of g.matchAll(RUF)) if (telefonTreffer(m[0], a.telefone)) melde('Kunden-Telefonnummer', m.index);
   if (a.nummern.size) nummernTreffer(g, a.nummern, melde);
-  return [...funde.values()];
+  return [...funde.values()].map((f) => ({ ...f, spalte: originalStelle(String(zeile), f.spalte - 1, glaette) + 1 }));
 }
 
 /** Nachbarzahlen ("12 0170 …") gehoeren nicht zur Nummer: jede zusammenhaengende Folge der Zifferngruppen zaehlt. */

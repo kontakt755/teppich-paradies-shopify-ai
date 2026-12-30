@@ -356,13 +356,13 @@ const NUR_INHABER = new Set([
 ]);
 
 function darfPfad(benutzer, simple, taskOp) {
-  if (!benutzer) return true;                       // Notzugang = Inhaber
+  if (!benutzer) return true;                       // ohne Passwort (nur lokal) = Inhaber
   const rang = RANG[benutzer.rolle] ?? 0;
   // GitHub-Schreibaktionen gehoeren dem Inhaber - sie wirken oeffentlich.
   if (taskOp && ['transition', 'assign', 'comment'].includes(taskOp)) return rang >= RANG.inhaber;
   if (NUR_INHABER.has(simple)) return rang >= RANG.inhaber;
   // Onlineshop (Einkauf, Rohertrag): die Regel steht an einer Stelle, in operations/lib/onlineshop-gewinn.mjs.
-  if (simple === 'onlineshop/gewinn') return darfOnlineshop(benutzer);
+  if (simple === 'onlineshop/gewinn' || simple === 'onlineshop/ampel') return darfOnlineshop(benutzer);
   return true;
 }
 
@@ -371,7 +371,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
   // Bestelltabelle, Lexikon samt Mengenhilfe und die neuen Datenarten
   // (Kunden, Angebote, Warenkoerbe, Bestand, Erfuellung) - fehlt einer,
   // antwortet der Server 404.
-  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|seo\/monitor|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/angebot-bestelltexte|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/post-ordner|laden\/post-liste|laden\/post-mail|laden\/post-anhang|laden\/post-kunde|laden\/post-vorgaenge|laden\/post-vorgang|laden\/post-schreibt|laden\/post-senden|laden\/post-verschieben|laden\/post-gelesen|laden\/post-entwurf|laden\/post-baustein|laden\/post-abwesend|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/uebergabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
+  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|onlineshop\/ampel|seo\/monitor|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/angebot-bestelltexte|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/post-ordner|laden\/post-liste|laden\/post-mail|laden\/post-anhang|laden\/post-kunde|laden\/post-vorgaenge|laden\/post-vorgang|laden\/post-schreibt|laden\/post-senden|laden\/post-verschieben|laden\/post-gelesen|laden\/post-entwurf|laden\/post-baustein|laden\/post-abwesend|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/uebergabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
   if (!m) { apiFehler(req, res, pathname, 404, { error: 'Unbekannter API-Pfad' }); return; }
   const [, simple, number, taskOp] = m;
   // Host-Pruefung fuer JEDEN Aufruf, nicht nur fuer schreibende: sonst kann
@@ -432,6 +432,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'einkauf/klaerung') result = api.einkaufKlaerung();
     else if (simple === 'einkauf/kennzahlen') result = api.einkaufKennzahlen();
     else if (simple === 'onlineshop/gewinn') result = api.onlineshopGewinn(benutzer);
+    else if (simple === 'onlineshop/ampel') result = api.bestellAmpel(benutzer);
     else if (simple === 'seo/monitor') result = api.seoMonitor();
     else if (simple === 'einkauf/lieferanten') result = api.einkaufLieferanten();
     else if (simple === 'einkauf/lieferant') result = api.einkaufLieferant({ id: url.searchParams.get('id') || '' });
@@ -622,7 +623,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     }
     else if (simple === 'fehler/liste') result = api.fehlerListe({ benutzer });
     else if (simple === 'werkbank/fragen') result = api.werkbankFragen({ benutzer });
-    else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer });
+    else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer, fuer: url.searchParams.get('fuer') === 'laden' ? 'laden' : null });
     else if (simple === 'freigaben/abhaken') result = api.freigabenAbhaken(await readJson(req), { benutzer });
     else if (simple === 'freigaben/uebernehmen') result = api.freigabenUebernehmen(await readJson(req), { benutzer });
     else if (simple === 'werkbank/antworten') result = api.werkbankFrageAntworten(await readJson(req), { benutzer });

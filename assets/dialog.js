@@ -42,8 +42,13 @@ export class DialogComponent extends Component {
 
   /**
    * Shows the dialog.
+   * TP: { sofort: true } oeffnet noch im laufenden Ereignis statt im naechsten
+   * Bild. Nur dann zeigt iOS die Bildschirmtastatur fuer ein Feld im Fenster.
+   * Ueber on:click kommt hier das Klick-Ereignis an - das bleibt wie bisher.
+   *
+   * @param {{ sofort?: boolean }} [optionen]
    */
-  showDialog() {
+  showDialog(optionen) {
     const { dialog } = this.refs;
 
     if (dialog.open) return;
@@ -52,7 +57,8 @@ export class DialogComponent extends Component {
     this.#previousScrollY = scrollY;
 
     // Prevent layout thrashing by separating DOM reads from DOM writes
-    requestAnimationFrame(() => {
+    const oeffnen = () => {
+      if (dialog.open) return;
       document.body.style.width = '100%';
       document.body.style.position = 'fixed';
       document.body.style.top = `-${scrollY}px`;
@@ -62,7 +68,13 @@ export class DialogComponent extends Component {
 
       this.addEventListener('click', this.#handleClick);
       this.addEventListener('keydown', this.#handleKeyDown);
-    });
+    };
+
+    if (optionen?.sofort === true) {
+      oeffnen();
+    } else {
+      requestAnimationFrame(oeffnen);
+    }
   }
 
   /**

@@ -20,6 +20,7 @@ export const heuteDaten = {
   lieferanten: null, lieferantenAm: 0, laedtLieferanten: false,
   aufgaben: null, aufgabenAm: 0, laedtAufgaben: false,
   musterTexte: null, musterTexteAm: 0, laedtMusterTexte: false,
+  ampel: null, ampelAm: 0, laedtAmpel: false,
 };
 
 function lade(feld, pfad, danach = null) {
@@ -42,6 +43,9 @@ function lade(feld, pfad, danach = null) {
 
 /** /api/einkauf/lieferanten: Anzeigenamen je Lieferant und die Schwellen 7/14 Tage. */
 export function ensureHeuteLieferanten() { lade('lieferanten', '/api/einkauf/lieferanten'); }
+
+/** Bestell-Ampel (operations/lib/bestell-ampel.mjs): nur abrufen, wer Gewinn und Einkauf sehen darf. */
+export function ensureHeuteAmpel() { lade('ampel', '/api/onlineshop/ampel'); }
 
 /** Alle offenen Aufgaben, die der angemeldete Benutzer sehen darf - Team wie Technik. */
 export function ensureHeuteAufgaben() {

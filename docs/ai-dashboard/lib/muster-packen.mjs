@@ -308,6 +308,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
           weg: w?.weg || null, wegWort: w?.wort || null, wegBelegt: w?.belegt === true, wegQuelle: w?.quelle || null,
           ...(w?.vorschlag ? { wegVorschlag: w.vorschlag } : {}),
           ...(w?.versand ? { herstellerVersand: w.versand, ...(w.verschicktAm ? { herstellerVerschicktAm: w.verschicktAm } : {}) } : {}),
+          ...(w?.vermutlichAb ? { vermutlichAb: w.vermutlichAb } : {}),
           anzahl: Number.isInteger(z.anzahl) ? z.anzahl : null, etikett: z.etikett, fehlt,
           // Restposten: von welcher Rolle im Laden geschnitten wird.
           ...(p.restposten === true ? { restposten: true, ...(rollenNummer(p) ? { rolle: rollenNummer(p) } : {}) } : {}),
@@ -425,7 +426,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
   // Je Reiter gezaehlt: reine Schneide- und Direktversand-Umschlaege stehen nicht unter "warten" bzw. "klaeren".
   const zahl = r => liste.filter(k => reiterVon(k) === r).length;
   ausserhalb.sort((x, y) => text(y.datum).localeCompare(text(x.datum)));
-  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { fragen: liste.filter(kundeFragenFaellig).length, warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
+  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { fragen: liste.filter(kundeFragenFaellig).length, warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), lager: liste.filter(imLagerWartend).length, klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
 }
 
 /**
@@ -718,6 +719,12 @@ export const KUNDE_FRAGEN_TAGE = 21;
  * oder beim Lieferanten bestellt, aber frei im Lager. Gesperrte zaehlen nicht (die Zeile zeigt "kommt nicht").
  */
 export const imLagerOffen = k => k.bereich === 'gepackt' ? [] : k.muster.filter(m => !m.abgehakt && !m.gesperrt && (m.stand === 'lager' || m.lagerMoeglich));
+
+/**
+ * Umschlag, der weder packbereit noch zu schneiden ist, dessen Muster (ganz oder teilweise) aber im eigenen Lager liegen -
+ * in der Packstation die Gruppe "Muster schon im Lager" (Inhaber 15.12.2026: "sowas muss immer oben stehen").
+ */
+export const imLagerWartend = k => !['packen', 'schneiden'].includes(reiterVon(k)) && imLagerOffen(k).length > 0;
 
 /** Darf dem Kunden die Frage "Moechten Sie die Muster noch?" gestellt werden (Knopf in der Packstation)? */
 export const kundeFragenMoeglich = k => k.bereich !== 'gepackt' && (k.wartetTage >= KUNDE_FRAGEN_TAGE || (k.wartetTage >= LAGER_LANGE_TAGE && imLagerOffen(k).length > 0));

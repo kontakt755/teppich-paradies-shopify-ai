@@ -19,6 +19,9 @@
  *   node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf <id[,id…]> [--ablage "…"]
  *       legt Verlaeufe wieder in den Posteingang (und nimmt das Label wieder ab)
  *
+ *   node operations/scripts/sekretaer-antwort.mjs suchen --suche "from:mueller newer_than:14d"
+ *   node operations/scripts/sekretaer-antwort.mjs lesen --verlauf <id>
+ *       Postfach nur lesend per IMAP (sekretaer-postfach.mjs) - Ersatz, wenn der Gmail-Konnektor fehlt (w-684)
  *   node operations/scripts/sekretaer-antwort.mjs ablegen --id <f-…> --art rechnung|lieferschein|… [--bezug "#1268"] [--notiz "…"]
  *       kopiert das Foto/PDF der Frage ins Beleg-Archiv (sekretaer-dateien.mjs)
  *   node operations/scripts/sekretaer-antwort.mjs lernen --datei <Arbeitsordner>/lektion.txt
@@ -60,6 +63,7 @@ import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, leseVorschlag, mailJou
 import { versandTextFehler } from '../lib/routine-wache.mjs';
 import { legeWeiterleitungAn, rohPerImap } from '../lib/sekretaer-weiterleiten.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
+import { liesVerlauf, sucheVerlaeufe } from '../lib/sekretaer-postfach.mjs';
 import { nachGesendet, merkeZugestellt, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
 import { merkeAngebot } from '../lib/sekretaer-kurzantwort.mjs';
 import { merkeNachliefern } from '../lib/sekretaer-nachliefern.mjs';
@@ -70,7 +74,7 @@ function optionen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion', '--antwort-auf', '--ersetzt', '--nr', '--mail'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion', '--antwort-auf', '--ersetzt', '--nr', '--mail', '--suche'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
     o[k.slice(2)] = argv[i + 1];
   }
   return o;
@@ -171,6 +175,16 @@ export async function main(argv, deps = {}) {
       const b = erkenne(`Aufgabe: ${text}`, { jetzt: jetzt() });
       if (!b || b.befehl !== 'neu') throw new Error('Aufgabe nicht erkannt');
       aus(fuehreAus(privat, b, { jetzt: jetzt() }));
+      return 0;
+    }
+    if (befehl === 'suchen' || befehl === 'lesen') {
+      const o = optionen(rest);
+      const option = befehl === 'suchen' ? 'suche' : 'verlauf';
+      if (Object.keys(o).length !== 1 || !o[option]) throw new Error(`„${befehl}“ nimmt genau --${option}`);
+      const zug = (deps.zugangLesen || (() => lesePostfach(postfachPfad(privat))))();
+      if (!zug.zugang) throw new Error(`Kein Postfach-Zugang (${zug.hinweis || 'postfach.json'})`);
+      const arbeit = s => (befehl === 'suchen' ? sucheVerlaeufe(s, o.suche) : liesVerlauf(s, o.verlauf));
+      aus(JSON.stringify(await (deps.nurLesen || mitNurLesen)(zug.zugang, arbeit, { zeitLimitMs: 90_000 }), null, 1));
       return 0;
     }
     if (befehl === 'ablegen') {
@@ -318,7 +332,7 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <f-…> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <f-…> --bestellung <Nr.>');
+    throw new Error('Aufruf: offen | suchen --suche <Gmail-Suche> | lesen --verlauf <id> | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <f-…> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <f-…> --bestellung <Nr.>');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;

@@ -157,6 +157,18 @@ export function leistungAus({ betreff = '', anliegen = '' } = {}) {
 }
 
 /**
+ * Leistung aus dem freien Text einer allgemeinen Nachricht. Enger als leistungAus(): "Wohnung"
+ * steht in vielen Texten, und "Termin verlegen" ist kein Verlegeservice.
+ */
+export function leistungAusText(nachricht = '') {
+  const t = nachricht.toLowerCase().replace(/termin[^.!?]{0,60}verleg\w*/g, '');
+  if (/\bmaler(arbeit|\b)/.test(t)) return 'maler';
+  if (t.includes('treppe')) return 'treppe';
+  if (/verleg(en|ung|eservice)/.test(t)) return 'verlegeservice';
+  return /aufma(ß|ss)/.test(t) ? 'aufmass' : 'sonstiges';
+}
+
+/**
  * Mass-Konfigurator: Anfrageformen (Schablone, Skizze, organisch und jede Form
  * mit ":Anfrage" am Produkt) kann man nicht in den Warenkorb legen, sie kommen
  * als Formular-Mail ohne Betreff. Das Feld "Form" beginnt mit dem Namen der
@@ -176,6 +188,14 @@ const HERKUNFT_KONFIGURATOR = 'Maß-Konfigurator';
  * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE.
  */
 export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage']);
+
+/**
+ * Allgemeine Nachricht von der Kontaktseite: dieselbe Kennung ("sample") und dieselben leeren
+ * Produktfelder wie die Musteranfrage, aber kein Betreff und kein Produkt - oder der Betreff des
+ * Knopfs "Anfrage" in der Kontaktleiste. Bis 2026-12-29 hiess jede davon "Musteranfrage"
+ * (16 von 43 Formular-Mails in 100 Tagen, darunter Verlege-, Treppen- und Angebotsanfragen).
+ */
+const BETREFF_ALLGEMEIN = 'Allgemeine Anfrage';
 
 /** Warum eine Mail mit Produktfeld nicht in die Liste kommt. */
 function abweisGrund(betreff) {
@@ -211,7 +231,8 @@ export function ausFormularMail(roh) {
   const produktseite = BETREFF_PRODUKTSEITE.includes(betreff);
   // Die Kennung "sample" und das Feld "Produkt" tragen auch Musteranfragen -
   // Service ist das nur mit Produktseiten-Betreff oder als Mass-Anfrage.
-  if (!produktseite && (/sample/i.test(wert('Id')) || (felder.Produkt && !massanfrage))) {
+  const allgemein = /sample/i.test(wert('Id')) && !zeile('Produkt') && (!betreff || betreff === BETREFF_ALLGEMEIN);
+  if (!produktseite && !allgemein && (/sample/i.test(wert('Id')) || (felder.Produkt && !massanfrage))) {
     return { erkannt: false, grund: abweisGrund(betreff) };
   }
   const anliegen = wert('Anliegen');
@@ -226,7 +247,7 @@ export function ausFormularMail(roh) {
   const notiz = [...angaben, anliegen && `Anliegen: ${anliegen}`, zeitraum && `Wunschzeitraum: ${zeitraum}`, nachricht].filter(Boolean).join('\n');
   return {
     erkannt: true,
-    betreff, anliegen, massanfrage,
+    betreff, anliegen, massanfrage, allgemein,
     // Nur fuer die Musterberatung (rueckrufAusMail): Musterliste und Kundentext getrennt.
     muster: wert('Muster'), nachricht,
     felder: {
@@ -235,8 +256,8 @@ export function ausFormularMail(roh) {
       telefon: text(wert('Telefon') || wert('Phone'), GRENZEN.telefon),
       email: text(wert('E-Mail'), GRENZEN.email),
       plz: text(wert('Plz'), GRENZEN.plz),
-      herkunft: text([betreff || (massanfrage && HERKUNFT_KONFIGURATOR), kampagne].filter(Boolean).join(' · '), GRENZEN.herkunft),
-      leistung: leistungAus({ betreff, anliegen }),
+      herkunft: text([betreff || (massanfrage && HERKUNFT_KONFIGURATOR) || (allgemein && 'Kontaktseite'), kampagne].filter(Boolean).join(' · '), GRENZEN.herkunft),
+      leistung: allgemein ? leistungAusText(nachricht) : leistungAus({ betreff, anliegen }),
       quelle: istAnzeige(kampagne) ? 'werbung' : 'formular',
       notiz: text(notiz, GRENZEN.notiz),
     },
@@ -277,7 +298,7 @@ export const ANLIEGEN_KEIN_SERVICE = Object.freeze(['Beratung zum Produkt', 'Mus
 export const BETREFF_MUSTERBERATUNG = 'RÜCKRUF – Musterberatung';
 /** Bekannte Betreffe ohne Service-Anfrage (Reinigung, Boden-Finder, Muster, Reklamation). */
 export const BETREFF_KEIN_SERVICE = Object.freeze(['Anfrage Teppichreinigung', 'Boden-Finder: persönliche Vorschläge', BETREFF_MUSTERBERATUNG,
-  'Musteranfrage', 'Kostenlose Musteranfrage', 'Reklamation', 'Anfrage zum Produkt']);
+  'Musteranfrage', 'Kostenlose Musteranfrage', 'Reklamation', 'Anfrage zum Produkt', 'Allgemeine Anfrage']);
 
 export const RUECKRUF_GRENZEN = Object.freeze({ muster: 30, musterZeile: 200, nachricht: 2000 });
 
@@ -301,7 +322,9 @@ export function rueckrufAusMail(ergebnis) {
 /**
  * Ergebnis von ausFormularMail() -> darf es ohne Menschen in die Liste?
  * Ja bei festem Service-Betreff, Produktseiten-Betreff, Startseite mit
- * Service-Anliegen oder eine Mass-Anfrage aus dem Mass-Konfigurator.
+ * Service-Anliegen oder eine Mass-Anfrage aus dem Mass-Konfigurator. Eine
+ * allgemeine Nachricht nur, wenn ihr Text eine Leistung nennt (Verlegen, Treppe,
+ * Aufmaß, Maler); alles andere bleibt Sache des Postfachs.
  */
 export function automatischUebernehmbar(ergebnis) {
   if (!ergebnis?.erkannt) return { ok: false, grund: ergebnis?.grund || 'keine Formular-Mail' };
@@ -310,6 +333,9 @@ export function automatischUebernehmbar(ergebnis) {
     return ANLIEGEN_SERVICE.includes(ergebnis.anliegen)
       ? { ok: true }
       : { ok: false, grund: `Startseite, Anliegen „${ergebnis.anliegen || 'leer'}“ ist kein Service` };
+  }
+  if (ergebnis.allgemein) {
+    return ergebnis.felder.leistung !== 'sonstiges' ? { ok: true } : { ok: false, grund: 'Allgemeine Nachricht von der Kontaktseite ohne Service-Thema – im Postfach beantworten' };
   }
   return { ok: false, grund: `Betreff „${ergebnis.betreff || 'leer'}“ ist kein Service-Betreff` };
 }

@@ -11,7 +11,7 @@
   {%- assign tp_mk_titel = tp_mk_produkt.title | escape -%}
   {%- if block.settings.stil == 'text' -%}
     <div class="tp-merken-zeile" {{ block.shopify_attributes }}>
-      <button type="button" class="tp-merken tp-merken--text" data-tp-merken="{{ tp_mk_produkt.id }}" aria-pressed="false">
+      <button type="button" class="tp-merken tp-merken--text" data-tp-merken-auswahl data-tp-merken="{{ tp_mk_produkt.id }}" aria-pressed="false">
         <svg class="tp-merken__herz" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-8-4.9-9.6-10C1.3 7.4 3.5 4.5 6.7 4.5c2 0 3.7 1.1 5.3 3 1.6-1.9 3.3-3 5.3-3 3.2 0 5.4 2.9 4.3 6.5C20 16.1 12 21 12 21z"/></svg>
         <span data-tp-merken-text>Merken</span><span class="visually-hidden">: {{ tp_mk_titel }}</span>
       </button>

@@ -4,6 +4,7 @@
 
   @param {boolean} [has_discounts_enabled] - Whether discounts are enabled, used to display alternate tax/duty text.
   @param {boolean} [cart_shipping_details] - Use the cart's separate shipping notice instead of a generic shipping estimate.
+  @param {string} [shipping_costs] - Mit cart_shipping_details: konkrete Versandkosten statt des Links "Details zu Versand und Lieferung" (Issue 2996).
 {%- enddoc -%}
 
 <small>
@@ -19,8 +20,12 @@
     {% unless has_discounts_enabled -%}
       {{ 'content.cart_tax_notice.discounts_at_checkout' | t }}
     {%- endunless %}
-    {% assign shipping_details_url = pages['versand-lieferung'].url | default: '/pages/versand-lieferung' -%}
-    {{ 'content.cart_tax_notice.shipping_details_html' | t: link: shipping_details_url }}
+    {% if shipping_costs != blank -%}
+      <span class="tp-versand-kurz">{{ shipping_costs }}</span>
+    {%- else -%}
+      {%- assign shipping_details_url = pages['versand-lieferung'].url | default: '/pages/versand-lieferung' -%}
+      {{ 'content.cart_tax_notice.shipping_details_html' | t: link: shipping_details_url }}
+    {%- endif -%}
   {%- elsif cart.duties_included and cart.taxes_included -%}
     {%- if shop.shipping_policy.body == blank -%}
       {%- if has_discounts_enabled -%}

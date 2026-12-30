@@ -122,3 +122,9 @@ test('Serviceseiten (formular_zuerst): Formular steht offen, kein Aufklapp-Knopf
   assert.match(contactSource,/tp-kon__card--form\{% if section\.settings\.formular_zuerst %\} tp-kon__card--offen\{% endif %\}/);
   assert.match(contactSource,/\{%- unless section\.settings\.formular_zuerst -%\}\s*<button[^>]*data-tp-kon-toggle/);
 });
+test('Farbe vom Produkt steht aenderbar in der Nachricht, bei Angebot und Verlegung',()=>{
+  for(const thema of ['angebot','verlegung']) {
+    const p=samplePage('?'+new URLSearchParams({thema,produkt:'Alvento',handle:'alvento',variante:'Mokka (079)',breite:'400 cm',laenge_cm:'430'}));
+    assert.match(p.message.value,/Alvento[\s\S]*\nVariante: Mokka \(079\)\nMaße: Breite 400 cm, Länge 430 cm/,thema);
+  }
+});

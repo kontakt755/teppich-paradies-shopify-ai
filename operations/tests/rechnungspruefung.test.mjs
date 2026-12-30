@@ -222,13 +222,22 @@ test('rechnungenPruefen: Warenrechnung aus dem Archiv, AB aus der Lieferbeleg-Ab
   fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ mailAnVerkauf: true, verkaufAn: 'verkauf@example.test' }));
   fs.mkdirSync(path.join(dir, 'nachfassen'));
   fs.writeFileSync(path.join(dir, 'nachfassen', 'postfach.json'), JSON.stringify({ host: 'smtp.example.test', port: 465, benutzer: 'x', passwort: 'test', absender: 'laden@example.test' }), { mode: 0o600 });
+  // Ein beschaedigtes Manifest eines anderen Monats haelt das Nachholen der Einkaufspreise an, nicht das Speichern.
+  const alt = path.join(dir, 'belege-archiv', '2026', '09');
+  fs.mkdirSync(alt, { recursive: true });
+  fs.writeFileSync(path.join(alt, 'manifest.json'), JSON.stringify({ belege: {} }));
   const mitMail = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden });
   assert.deepEqual([mitMail.geprueft, mitMail.gemeldet], [0, 1], 'nachgeholt, ohne neu zu pruefen');
   assert.deepEqual(gesendet[0].an, ['verkauf@example.test']);
   assert.match(gesendet[0].text, /10,00 €/);
   assert.ok(Object.values(leseErgebnisse(ergebnissePfad(dir)).rechnungen)[0].gemeldetAm);
+  assert.ok(mitMail.belegpreiseFehler, 'Fehler steht im Ergebnis');
+  assert.ok(leseErgebnisse(ergebnissePfad(dir)).laeufe.at(-1).belegpreiseFehler, 'und im Laufprotokoll');
+  fs.writeFileSync(path.join(alt, 'manifest.json'), 'null');
   const danach = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden });
   assert.equal(danach.gemeldet, 0, 'nur einmal je Rechnung');
+  assert.equal(gesendet.length, 1);
+  assert.equal(danach.belegpreiseFehler, undefined, 'ein leeres Manifest stoert nicht');
 });
 
 // U03#1: scheitert eine Mail mitten in der Schleife, bleiben die schon gesendeten vermerkt und gehen nicht noch einmal raus.

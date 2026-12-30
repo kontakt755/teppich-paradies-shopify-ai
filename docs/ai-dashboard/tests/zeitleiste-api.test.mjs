@@ -309,7 +309,11 @@ test('Kunden "Zu tun": naechster Schritt aus der Zeitleiste, Shopify-Versand nur
   schritt(MUSTER, 'bestellt');
   schritt(MUSTER, 'geliefert');
   schritt(MUSTER, 'raus');
+  // Raus am Freitag, 02.01.: am 07.01. sind erst drei Werktage um, faellig ist die Nachfrage am 08.01. (#3694).
   uhr.jetzt = new Date('2026-01-07T10:00:00Z');
+  const vorher = api.kundenFaelle();
+  assert.equal([...vorher.faelle, ...vorher.ausgeblendet].some(f => f.punkte.some(p => p.bezug === '#T1')), false);
+  uhr.jetzt = new Date('2026-01-08T10:00:00Z');
   const r = api.kundenFaelle();
   // Die Testkunden haben reservierte Adressen und stehen deshalb unter "ausgeblendet" - mit Punkten.
   const fall = [...r.faelle, ...r.ausgeblendet].find(f => f.punkte.some(p => p.bezug === '#T1'));

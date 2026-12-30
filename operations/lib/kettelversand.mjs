@@ -1,7 +1,7 @@
 /** Kettlerfortschritt und gemessene Packstuecke, getrennt vom Kundenversand. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { berechneVersand, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, dieselFortschreiben, GEL_AVIS, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { ROUTE } from './route.mjs';
 export const kettelPosition = p => !p.istMuster && !p.eigenleistung && p.ausfuehrung?.some(x => /gekettelt/i.test(x));
 /** Nur der Vermerk "kunde" schliesst den Kettler aus. Ohne Vermerk ist der Weg nicht belegt, die Ware kann dort liegen. */
@@ -21,14 +21,18 @@ export function leseKettelversand(dir) {
 export function packVergleich(pack, tarif, { zielPlz, abholPlz } = {}) {
   if (!tarif) return { fehler: 'Private Versandtarife fehlen.', empfehlung: null };
   const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
-  Object.assign(eingabe, {5:pack.laenge,6:pack.breite,7:pack.hoehe,8:pack.gewicht,9:1,10:zielPlz,11:abholPlz,12:'Ja',14:pack.warenwert,15:'Rolle',17:pack.datum});
-  const r = berechneVersand(eingabe, tarif);
+  Object.assign(eingabe, {5:pack.laenge,6:pack.breite,7:pack.hoehe,8:pack.gewicht,9:1,10:zielPlz,11:abholPlz,12:'Ja',14:pack.warenwert,15:'Rolle',17:pack.datum,22:GEL_AVIS});
+  // Abgelaufener Dieselwert: mit dem letzten weiterrechnen. Sonst waeren GLS und GEL "nicht freigegeben" und der Schein
+  // liesse sich nicht eintragen, sobald ein Wochen- oder Monatswert fehlt (KW 53/2026 stand nicht auf der GEL-Seite).
+  const { anpassung, veraltet } = dieselFortschreiben(tarif.saetze, {}, pack.datum);
+  const r = berechneVersand(eingabe, tarif, anpassung);
   const erlaubt = ['GLS','GEL'].filter(x => Number.isFinite(r[x.toLowerCase()]?.netto));
   // Regel des Inhabers (10.12.2026): unter 205 cm kurzer Seite GLS, ab da GEL - nicht mehr der billigere Dienst.
   // Die gemessene Rolle ist die kurze Seite plus Verpackung; nimmt GLS sie nicht (Tarifgrenzen), bleibt GEL.
   const lang = Number(pack.laenge) >= GEL_AB_KURZE_SEITE_CM + ROLLEN_ZUGABE_CM;
   const empfehlung = (lang ? ['GEL', 'GLS'] : ['GLS', 'GEL']).find(x => erlaubt.includes(x)) || null;
-  return {...r, empfehlung};
+  const hinweise = [...(r.hinweise || []), ...veraltet.map(v => `${v.name}: Dieselzuschlag galt nur bis ${v.bis.split('-').reverse().join('.')}, gerechnet mit dem letzten Wert.`)];
+  return {...r, empfehlung, hinweise};
 }
 const text = (x,n=500) => String(x||'').trim().slice(0,n);
 const leer = () => ({revision:0,positionen:{},pakete:[]});
@@ -64,13 +68,15 @@ export function aendereKettelversand(dir, payload, { auftrag, statusAlle, actor,
       if(ids.length>1 && p.zusammenGerollt!==true) throw new Error('Gemeinsames Rollen und sichere Verpackung vor Ort bestätigen.');
       for(const k of ['laenge','breite','hoehe','gewicht','warenwert']) if(typeof p[k]!=='number'||!Number.isFinite(p[k])||p[k]<(k==='warenwert'?0:Number.MIN_VALUE)) throw new Error('Gemessene Packmaße, Bruttogewicht und Warenwert vollständig angeben.');
       if(p.laenge<p.breite||p.breite<p.hoehe) throw new Error('Packmaße absteigend angeben: Länge ≥ Breite ≥ Höhe.');
-      if(p.gemessen!==true) throw new Error('Fertige Rolle einschließlich Verpackung messen und wiegen.');
+      if(p.gemessen!==true) throw new Error('Fertige Rolle einschließlich Verpackung messen und die Maße bestätigen.');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(p.datum||'')||new Date(p.datum).toISOString().slice(0,10)!==p.datum) throw new Error('Gültiges Versanddatum erforderlich.');
       const id=text(p.id,80)||'pack-'+a.revision;
       if(a.pakete.some(x=>x.id!==id && x.positionen.some(x=>ids.includes(x)))) throw new Error('Ein Teppich ist bereits einem anderen Packstück zugeordnet.');
       const vorher=a.pakete.find(x=>x.id===id);
       if(vorher?.schein) throw new Error('Packstück mit vorhandenem Versandschein ist gesperrt. Vor einer Änderung den Schein im Versandportal klären.');
-      const paket={id,positionen:ids,laenge:p.laenge,breite:p.breite,hoehe:p.hoehe,gewicht:p.gewicht,warenwert:p.warenwert,datum:p.datum,gemessen:true,zusammenGerollt:ids.length>1,am,von:actor};
+      // gemessen gilt nur fuer die Masse. Ob das Gewicht berechnet oder selbst eingetragen ist, steht getrennt daneben;
+      // ohne Angabe (alte Datensaetze, alter Browser-Stand) bleibt das Feld weg, statt etwas zu behaupten.
+      const paket={id,positionen:ids,laenge:p.laenge,breite:p.breite,hoehe:p.hoehe,gewicht:p.gewicht,warenwert:p.warenwert,datum:p.datum,gemessen:true,...(typeof p.gewichtGeschaetzt==='boolean'?{gewichtGeschaetzt:p.gewichtGeschaetzt}:{}),zusammenGerollt:ids.length>1,am,von:actor};
       a.pakete=[...a.pakete.filter(x=>x.id!==id),paket];
     } else if (payload.aktion==='paketEntfernen') {
       const p=a.pakete.find(x=>x.id===payload.paketId);

@@ -8,7 +8,8 @@
     {"text": "Produkte mit Tag ohne-rabatt ausnehmen: Rabatt und Anzeige nicht direkt auf die Kategorie legen, wenn sie solche Produkte enthaelt, sondern auf eine eigene Aktionskollektion ohne diesen Tag"}
   ],
   "wellen": [
-    {"id": "winterschluss", "titel": "Winterschluss", "von": "01-07", "bis": "01-31", "kollektion": "teppichboden", "prozent": 15, "idee": "Inventur: Rollenware und Restbestaende", "freigegeben": true},
+    {"id": "winterschluss", "titel": "Winterschluss", "von": "01-07", "bis": "01-31", "kollektion": "teppichboden", "prozent": 15, "idee": "Inventur: Rollenware und Restbestaende", "freigegeben": true,
+      "ausnahmen": [{"jahr": 2027, "text": "Inhaber 30.12.2026: die Teppichboeden Alvento, Nuvara, Zafira, Torvana und Vantana herausnehmen. Ihre Preise steigen am 01.01.2027, der neue Preis darf wegen der 30-Tage-Regel im Januar kein Streichpreis sein. Rabatt und Anzeige deshalb auf eine eigene Aktionskollektion ohne diese fuenf legen"}]},
     {"id": "fruehjahr", "titel": "Frühjahrs-Renovierung", "von": "03-02", "bis": "03-22", "kollektion": "laminat-parkett", "prozent": 15, "idee": "Hartboeden zur Renovierungssaison", "freigegeben": true},
     {"id": "umzug", "titel": "Umzugswochen", "von": "04-20", "bis": "05-10", "kollektion": "teppiche", "prozent": 15, "idee": "Neue Wohnung - Teppiche in Standardgroessen", "freigegeben": true},
     {"id": "sommer", "titel": "Sommerdeals", "von": "06-15", "bis": "07-05", "kollektion": "sisal-kokos-teppiche-nach-mass", "prozent": 15, "idee": "Sisal und Kokos, Sauberlauf", "freigegeben": true},

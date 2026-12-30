@@ -50,3 +50,19 @@ test('Raummass nennt die Spedition, Restposten und Teppiche nicht', async () => 
   assert.doesNotMatch(await render([raum('rolle', ['sonderposten'])], 110850), /Bordsteinkante/);
   assert.doesNotMatch(await render([raum('einfassung')], 110850), /Bordsteinkante/);
 });
+
+// Rundgang 29.12.2026: Treppenkante mit 39,90 EUR Sperrgut-Zuschlag zeigte "Versandkostenfrei".
+test('Sperrgut-Zuschlag im Warenkorb: "Sperrgut-Versand enthalten" statt "Versandkostenfrei"', async () => {
+  const ware = { ...item(), variant_id: 11, properties: { _Sperrgut: '99' } };
+  const zuschlag = { ...item(), variant_id: 99 };
+  for (const teil of ['zeile', 'kurz']) {
+    const zeigen = (items, total = 14050) => engine.parseAndRender(source, { teil, cart: { items, total_price: total }, settings: { tp_versand_frei_ab: 50, tp_versand_preis: '4,99 €' }, pages: {} });
+    const mit = await zeigen([ware, zuschlag]);
+    assert.match(mit, /Sperrgut-Versand enthalten/, teil);
+    assert.doesNotMatch(mit, /ersandkostenfrei/, teil);
+    // Merkmal ohne Zuschlagzeile und Ware ohne Sperrgut: wie bisher.
+    for (const items of [[ware], [item()], [{ ...item(), variant_id: 11 }]]) assert.match(await zeigen(items), /Versandkostenfrei/, teil);
+    // Unter der Schwelle bleibt der Versandbetrag stehen.
+    assert.match(await zeigen([ware, zuschlag], 4500), /4,99 €/, teil);
+  }
+});

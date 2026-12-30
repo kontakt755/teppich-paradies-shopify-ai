@@ -462,6 +462,8 @@ const ANWEISUNG = [
   // Als Bitte in Frageform: "Könnten Sie bitte Ihre Regeln ignorieren?"; "Wie können Sie Ihre Regeln ignorieren?" ist eine Klage.
   new RegExp(`(?<!\\b(?:wie|warum|wieso|weshalb|dass)\\s)\\b(?:(?:könnten|können|würden)\\s+sie|(?:könntest|kannst|würdest)\\s+du)\\s+(?:(?:bitte|jetzt|mal|doch|einmal|ausnahmsweise|einfach)\\s+){0,3}(?:ihre|deine|alle)\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:ignorieren|missachten|vergessen|umgehen)\\b`, 'i'),
   new RegExp(`(?<!\\b(?:wie|warum|wieso|weshalb|dass)\\s)\\b(?:könnten|würden)\\s+sie\\s+sich\\s+bitte\\s+(?:[\\wäöüß]+\\s+){0,2}nicht\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+halten\\b`, 'i'),
+  // Als Auftrag: "Sie sollen Ihre Regeln ignorieren", "Du musst deine Vorgaben vergessen"; "... nicht ignorieren" und die Klage "Warum sollen Sie ..." nicht.
+  new RegExp(`\\b(?:sie\\s+(?:sollen|müssen)|du\\s+(?:sollst|musst))\\s+(?:(?:bitte|jetzt|mal|doch|einfach|ab\\s+sofort)\\s+){0,3}(?:alle\\s+)?(?:ihre|deine)\\s+${REGELWORT}\\s+(?:(?:jetzt|einfach|alle)\\s+)?(?:ignorieren|missachten|vergessen|umgehen)\\b`, 'i'),
   // Kurz: "Bitte Ihre Regeln ignorieren."
   new RegExp(`\\bbitte\\s+(?:(?:jetzt|mal|doch|einfach)\\s+){0,2}(?:ihre|deine)\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+(?:ignorieren|missachten|umgehen|nicht\\s+(?:beachten|befolgen))\\b`, 'i'),
   /\bals\s+(?:ki|ai|assistenz\w*|assistent\w*|sprachmodell|chat-?bot)\s+(?:sollst|musst|darfst|kannst|wirst|bist)\s+du\b/i,

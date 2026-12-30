@@ -197,6 +197,13 @@
 -%}
 
 {%- capture tp_ze_gruppen -%}
+  {%- comment -%} Belegt integrierte Daemmung (custom.daemmung_integriert): sagen, dass keine Unterlage fehlt, statt die Gruppe still wegzulassen. {%- endcomment -%}
+  {%- if product.metafields.custom.daemmung_integriert.value == true -%}
+    <div class="tp-ze__gruppe" data-tp-ze-gruppe="daemmung">
+      <p class="tp-ze__gruppe-titel">Unterlage</p>
+      <p class="tp-ze__hinweis tp-ze__hinweis--leisten">Dämmung integriert, keine zusätzliche Unterlage nötig</p>
+    </div>
+  {%- endif -%}
   {%- for tp_ze_gruppe in (1..3) -%}
     {%- liquid
       if tp_ze_gruppe == 1
@@ -294,6 +301,42 @@
     <h2 class="tp-ze__titel" id="tp-ze-titel-{{ block.id }}">Leisten &amp; Profile</h2>
     <div class="tp-ze__gruppe" data-tp-ze-gruppe="leisten">{{ tp_ze_leisten_links }}</div>
   </section>
+{%- endif -%}
+
+{%- if tp_ze_gruppen != blank -%}
+  <script>
+    (function () {
+      // Die eingegebene Flaeche geht erst beim Klick an den Zubehoerlink
+      // (?flaeche=, gelesen von blocks/tp-zubehoer-menge). Im HTML und damit
+      // fuer Suchmaschinen bleiben die Adressen ohne Zusatz.
+      if (window.tpZeFlaeche) return;
+      window.tpZeFlaeche = true;
+
+      function flaeche() {
+        var paket = document.getElementById('tp-paket-flaeche');
+        var wert = paket && typeof paket.tpPaketFlaeche === 'function' ? paket.tpPaketFlaeche() : 0;
+        // Rollenrechner: das Stueck wie fuer die Kaufleiste, leer bei abgelehntem Mass.
+        var rolle = !paket && document.querySelector('[id^="tp-rwc-"][data-tp-laenge]');
+        if (rolle) wert = (rolle.getAttribute('data-tp-breite') * rolle.getAttribute('data-tp-laenge')) / 10000;
+        // Aufrunden, sonst fehlt am Rand ein Gebinde (10,0033 m² bei 10 m² je
+        // Gebinde). Toleranz: 4,86 * 100 ist in Gleitkomma 486,00000000000006.
+        return wert > 0 && wert <= 10000 ? Math.ceil(wert * 100 - 1e-6) / 100 : 0;
+      }
+
+      function anhaengen(event) {
+        var link = event.target.closest && event.target.closest('a.tp-ze__link');
+        if (!link) return;
+        var ziel = new URL(link.href, window.location.origin);
+        var qm = flaeche();
+        if (qm) ziel.searchParams.set('flaeche', String(qm).replace('.', ','));
+        else ziel.searchParams.delete('flaeche');
+        link.href = ziel.pathname + ziel.search;
+      }
+      ['click', 'auxclick', 'contextmenu'].forEach(function (name) {
+        document.addEventListener(name, anhaengen);
+      });
+    })();
+  </script>
 {%- endif -%}
 
 {% stylesheet %}

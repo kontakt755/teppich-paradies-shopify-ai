@@ -60,9 +60,8 @@ export function istStrukturellOffenerFall(feld, gruppe, variantTitle) {
 /**
  * Naechster Schritt in verstaendlichem Deutsch, je Feld und - wo noetig -
  * je nach Grund unterschiedlich (z. B. Kaskade ueber einen offenen
- * Lieferanten, oder das Nummernsystem-Problem aus
- * docs/lessons/zwei-nummernsysteme-doellken.md). Faellt kein Grund-Muster,
- * bleibt der generische Satz fuer das Feld.
+ * Lieferanten, oder zwei Nummernsysteme fuer dieselbe Farbe). Faellt kein
+ * Grund-Muster, bleibt der generische Satz fuer das Feld.
  */
 export function einkaufNaechsterSchritt(feld, grund) {
   const g = String(grund || '');

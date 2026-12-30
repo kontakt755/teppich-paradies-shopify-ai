@@ -30,7 +30,7 @@ const faelle = [
   ['Teppichboden', { sku: 'TEPDOLCE4_004', typ: 'Teppichboden' }, false],
   ['Klickvinyl mit Dessin im Namen', { sku: 'NANTES-FG-01', typ: 'Klickvinyl' }, false],
   ['SKU faengt mit M an, ohne Bindestrich', { sku: 'MARANO-01', typ: 'Vinylboden' }, false],
-  ['Sockelleiste', { sku: 'DOELLKEN-2251', typ: 'Sockelleiste' }, false],
+  ['Sockelleiste', { sku: 'LEISTE-2251', typ: 'Sockelleiste' }, false],
   ['Kettelservice', { sku: 'SRV-KETTEL', typ: 'Service' }, false],
   ['ohne jede Angabe', {}, false],
 ];

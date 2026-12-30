@@ -1,4 +1,5 @@
 // GEL-Abholung automatisch buchen (operations/lib/gel-abholung.mjs) - nur erfundene Daten, kein Portal, kein Shopify.
+import '../../scripts/test-kein-netz.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

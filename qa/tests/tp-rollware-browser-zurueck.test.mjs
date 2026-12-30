@@ -109,6 +109,8 @@ function seite(verlauf = { state: null }) {
       spaet();
       takte.splice(0).forEach((f) => f());
     },
+    // Zurueck/Vor innerhalb der Seite: anderer Eintrag, die Felder bleiben stehen.
+    wechsleEintrag(state) { verlauf.state = state; fenster.feuer('popstate', { state }); },
     breite: () => Number(breiten().find((r) => r.checked).value),
     art: () => arten.find((r) => r.checked).value,
     summe: () => feld('[data-total]').textContent,
@@ -165,6 +167,22 @@ test('Zurueck: eigene Fussleisten-Angaben werden nicht durch den Vorschlag erset
   assert.equal(s.feld('[data-leiste-meter]').value, '8');
   assert.equal(s.feld('[data-leiste-hoehe]').value, '10 cm');
   assert.equal(s.summe(), '755,40 €');
+});
+
+// Review PR 3492: Der Eintrag des Warenkorb-Fensters traegt den Stand vom Oeffnen
+// (assets/cart-drawer.js). Nach Schliessen, Aendern, "Vor" und Neuladen gilt das Sichtbare.
+test('Vor auf einen Eintrag mit altem Stand: nach dem Neuladen gelten die zuletzt sichtbaren Eingaben', () => {
+  const s = seite();
+  s.tippe(s.laenge, '300');
+  const fenster = { ...structuredClone(s.verlauf.state), cartDrawerOpen: true };
+  s.waehle(500);
+  s.tippe(s.laenge, '450');
+  s.wechsleEintrag(fenster);
+  assert.equal(s.laenge.value, '450');
+  assert.equal(s.verlauf.state.cartDrawerOpen, true, 'fremde Angaben am Eintrag bleiben');
+  const neu = seite(s.verlauf);
+  neu.zeigeSeite();
+  assert.deepEqual([neu.breite(), neu.laenge.value], [500, '450']);
 });
 
 test('Mehrere Bahnen: die Gesamtlaenge kommt nicht als ein Stueck zurueck', () => {

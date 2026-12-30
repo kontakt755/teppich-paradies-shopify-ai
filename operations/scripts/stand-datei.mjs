@@ -25,6 +25,7 @@ import { schreibeDatei } from '../lib/sekretaer.mjs';
 import {
   sammle, baueAbschnitte, rendereInhalt, rendereDatei, inhaltAusDatei, inhaltsHash, pruefeSperre, sperreMeldung,
   leseVersion, naechsteVersion, schreibeVersion, ziele, zweitZiel, waehleVaultDatei, istEigeneDatei,
+  entprelleDienste, leseDienstZustand, dienstZustandPfad,
 } from '../lib/stand-datei.mjs';
 
 const GIT_ZEITLIMIT_MS = 60_000;
@@ -38,6 +39,27 @@ const lies = datei => { try { return fs.readFileSync(datei, 'utf8'); } catch (e)
 
 /** Was als Git-Fehler gemeldet wird: nur der Befehl und die erste Zeile, nie Zugangsdaten aus Adressen. */
 const gitFehler = (schritt, e) => `${schritt} fehlgeschlagen: ${String(e?.stderr || e?.message || e).split('\n')[0].replace(/\/\/[^@\s/]+@/g, '//***@').slice(0, 160)}`;
+
+/**
+ * Der Push zum Zweitziel ist gescheitert: Meist hat dort jemand (ChatGPT, Handy) direkt in `eingang/` geschrieben,
+ * dann laufen beide `main` auseinander und der Spiegel stuende fuer immer still (11. bis 29.12.2026, 11 Dateien
+ * kamen nie an). Fuehrt beide Staende zusammen und pusht sie nach origin und zum Zweitziel. Nur, wenn dort
+ * ausschliesslich `eingang/` geaendert wurde; sonst und bei Konflikt wird geworfen (Hinweis, ein Mensch schaut nach).
+ * Arbeitet nur mit Git-Objekten: Arbeitsordner und lokaler Branch bleiben unberuehrt, kein force.
+ * @returns {number} Anzahl der uebernommenen Dateien
+ */
+export function holeEingang(git, ordner, zweit) {
+  const fremd = `${zweit}/main`;
+  git(ordner, ['fetch', zweit, 'main']);
+  const dateien = String(git(ordner, ['diff', '--name-only', '-z', `origin/main...${fremd}`])).split('\0').filter(Boolean);
+  if (!dateien.length || dateien.some(d => !d.startsWith('eingang/'))) throw new Error('Zweitziel weicht ausserhalb von eingang/ ab');
+  const baum = String(git(ordner, ['merge-tree', '--write-tree', 'origin/main', fremd])).split('\n')[0].trim();
+  const commit = String(git(ordner, ['commit-tree', baum, '-p', 'origin/main', '-p', fremd, '-m', `Eingang von ${zweit} uebernommen`])).trim();
+  if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error('kein Commit');
+  git(ordner, ['push', 'origin', `${commit}:refs/heads/main`]);
+  git(ordner, ['push', zweit, `${commit}:refs/heads/main`]);
+  return dateien.length;
+}
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
@@ -54,8 +76,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
   const sammlung = await sammle({ privat, jetzt, home, agentsDir: deps.agentsDir }, deps.quellen || {});
   // Zwei Fassungen: der Vault zeigt alle Zeiten, die Werkbank nur Zeiten bei Stoerung oder veraltet (weniger Commits).
-  const abschnitte = baueAbschnitte(sammlung, { jetzt, zeiten: true });
-  const abschnitteWerkbank = baueAbschnitte(sammlung, { jetzt, zeiten: false });
+  // Entprellt wie der Sekretaer: ein einzelner Fehllauf steht als "ok, ein Fehllauf", nicht als "gestört".
+  const { zustand, kurz } = entprelleDienste(sammlung.dienste?.daten, leseDienstZustand(privat), jetzt);
+  if (!trocken && !sammlung.dienste?.fehler) schreibeDatei(dienstZustandPfad(privat), `${JSON.stringify(zustand, null, 2)}\n`);
+  const abschnitte = baueAbschnitte(sammlung, { jetzt, zeiten: true, kurz });
+  const abschnitteWerkbank = baueAbschnitte(sammlung, { jetzt, zeiten: false, kurz });
   // Einzelne Ausschreibungstitel mit Treffer sind schon ersetzt; was jetzt noch anschlaegt, stoppt den Lauf.
   const ausgelassen = abschnitte.reduce((n, a) => n + (a.ausgelassen || 0), 0);
 
@@ -148,8 +173,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       try {
         git(ordner, ['fetch', 'origin', 'main']);
         // Nur was schon bei origin liegt, nie lokale ungepushte Commits; kein force.
-        git(ordner, ['push', zweit, 'origin/main:refs/heads/main']);
-        bericht.push('Zweitziel aktuell');
+        let uebernommen = 0;
+        try {
+          git(ordner, ['push', zweit, 'origin/main:refs/heads/main']);
+        } catch {
+          uebernommen = holeEingang(git, ordner, zweit);
+        }
+        bericht.push(uebernommen ? `Zweitziel aktuell, ${uebernommen} Eingangsdatei(en) übernommen` : 'Zweitziel aktuell');
       } catch {
         zweitHinweis = `Zweitziel ${zweit}: nicht aktualisiert`;
         bericht.push(zweitHinweis);

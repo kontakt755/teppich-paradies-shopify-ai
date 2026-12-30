@@ -14,6 +14,7 @@
 .vv-fehlt { color:var(--crit);font-weight:600; }
 .vv-text { display:block;width:100%;min-width:0;margin:10px 0;font:inherit;font-size:.9rem;line-height:1.45;resize:vertical; }
 .vv-aktionen { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+.vv-karte .notice + .vv-aktionen { margin-top: 8px; }
 .vv-buchen { margin-top:14px;padding-top:12px;border-top:1px solid var(--line); }
 .vv-buchen .vs-sendung { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
 .vv-buchen .field { min-width:0; }

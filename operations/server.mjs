@@ -223,7 +223,7 @@ export function erzeugeHandler({ daten, quelle, rolle = process.env.OPS_ROLLE ||
 
     if (!aktion) {
       if (!darf(rolle, 'auftraege_lesen')) { verboten(res, 'auftraege_lesen'); return; }
-      sende(res, 200, auftragskarte(order, { staende: speicher.alleStaende(), quellvarianten: daten.quellvarianten ?? [] }));
+      sende(res, 200, auftragskarte(order, { staende: speicher.alleStaende(), quellvarianten: daten.quellvarianten ?? [], lieferanten: daten.lieferanten ?? [] }));
       return;
     }
 
@@ -236,7 +236,7 @@ export function erzeugeHandler({ daten, quelle, rolle = process.env.OPS_ROLLE ||
     const zielStatus = AKTIONEN[aktion];
     const gespeichert = speicher.stand(auftragName);
     const jetztStatus = gespeichert ? gespeichert.status
-      : auftragskarte(order, { quellvarianten: daten.quellvarianten ?? [] }).status;
+      : auftragskarte(order, { quellvarianten: daten.quellvarianten ?? [], lieferanten: daten.lieferanten ?? [] }).status;
     const weg = uebergangsPfad(jetztStatus, zielStatus);
     if (!weg) { sende(res, 409, { error: `Uebergang ${jetztStatus} -> ${zielStatus} ist nicht erlaubt (${auftragName})` }); return; }
 

@@ -4,6 +4,18 @@ const nichtNegativ = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const endlich = n => Number.isFinite(n) ? n : null;
 const formen = new Map([['rechteck', 'rechteck'], ['rectangle', 'rechteck'], ['ellipse', 'ellipse'], ['oval', 'ellipse'], ['rund', 'rund'], ['kreis', 'rund'], ['round', 'rund']]);
 
+/** Schaetzwerte je Meter Rollenlaenge. Rollen werden nie gewogen (Benutzer 09.12.2026), der Versanddienst wiegt nach. */
+export const ROLLEN_VERPACKUNG = Object.freeze({
+  kernKgJeM: 0.5,   // 7-cm-Pappkern, Vergleichswert Versandhuelse 2,5 mm Wand
+  folieKgJeM: 0.1,
+});
+
+/** Verpackung je Rolle: Kern und Folie haengen an der Rollenlaenge. */
+export function verpackungKg(rollenachseCm, regeln = ROLLEN_VERPACKUNG) {
+  if (!positiv(rollenachseCm)) return null;
+  return Math.round((rollenachseCm / 100) * (regeln.kernKgJeM + regeln.folieKgJeM) * 10) / 10;
+}
+
 export function berechnePackhilfe(positionen, { kernCm = 0, zugabeCm = 2, verpackungKg = null } = {}) {
   const fehlend = [];
   const fehlt = text => { if (!fehlend.includes(text)) fehlend.push(text); };

@@ -36,6 +36,7 @@ oben eingebunden. Hier steht nur, was Claude Code zusaetzlich betrifft.
 | `theme-audit` | nur lesendes Audit (Performance, SEO, JSON-LD, KI-Abrufbarkeit, App-Last) ergaenzend zu den Guards; Bericht nach `docs/audits/` |
 | `codex` | „frag Codex“, zweite Meinung, Diff/Plan gegenlesen, Review-Blick vor kritischen Merges (`npm run -s ki:frag`) |
 | `tp-ship` | `/tp-ship <PR-Nummer>`, „merge #N“: Freigabe fuer genau diesen PR - Review bei kritischen Aenderungen, CI, `deploy:frei`, Merge-Commit, `pr:doctor`, Theme-/Dashboard-Deploy, eigene Arbeitskopie entfernen |
+| `dirigent` | nur auf Zuruf („/dirigent“, „Dirigentenmodus“): Betrieb aufnehmen, nach P0–P4 ordnen, selbst umsetzen, Fragen buendeln; immer nur eine Sitzung |
 | `handoff` | „Uebergabe“, „handoff“, „Prompt fuer neuen Chat“, Kontext wird voll und viel ist offen: `npm run -s handoff` ergaenzen und als einen Block ausgeben |
 
 ## Review
