@@ -10,13 +10,30 @@ import { collectSmallTouchTargets } from '../seo-dom-evidence.mjs';
 const { executablePath } = resolveBrowserExecutable({ playwrightChromium: chromium });
 const skip = executablePath ? false : 'kein Chromium vorhanden';
 
-async function messen(body, css = '') {
+// Endet der Browser waehrend newPage(), antwortet Playwright nie (gemessen 25.12.2026, Issue #3637). Ohne
+// Obergrenze haengt dann der ganze Lauf statt rot zu werden. Normal unter 1 s, unter Volllast wenige Sekunden.
+const LAUF_MS = 90_000;
+const mitFrist = (vorgang, ms) => {
+  let uhr;
+  return Promise.race([vorgang, new Promise((_, fehler) => { uhr = setTimeout(() => fehler(new Error(`Test nach ${ms / 1000} s nicht fertig`)), ms); })]).finally(() => clearTimeout(uhr));
+};
+
+async function mitSeite(optionen, pruefung, { laufMs = LAUF_MS } = {}) {
   const browser = await chromium.launch({ executablePath });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    return await mitFrist((async () => pruefung(await browser.newPage(optionen)))(), laufMs);
+  } finally { await browser.close(); }
+}
+
+test('Gegenprobe: antwortet der Browser nie, endet der Test nach der Obergrenze rot', { skip, timeout: 180_000 }, async () => {
+  await assert.rejects(mitSeite({}, () => new Promise(() => {}), { laufMs: 50 }), /nicht fertig/);
+});
+
+async function messen(body, css = '') {
+  return await mitSeite({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
     await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}main{display:block;padding:100px 0}a,button{display:block;padding:0;border:0;font:14px/1 sans-serif}${css}</style><main>${body}</main>`);
     return await page.evaluate(collectSmallTouchTargets);
-  } finally { await browser.close(); }
+  });
 }
 
 const knopf = '.k{height:36px;width:200px;background:#eee}';
@@ -149,9 +166,7 @@ test('clip-path schneidet die treffbare Flaeche: 44x44 mit abgeschnittenen 14 px
 });
 
 test('Ziel unter sticky/fixer Leiste wird frei gemessen, die Leiste ist danach unveraendert', { skip }, async () => {
-  const browser = await chromium.launch({ executablePath });
-  try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await mitSeite({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
     await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}main{display:block;padding:100px 0}button{display:block;padding:0;border:0}.k{width:44px;height:44px;margin-left:20px}.bar{position:fixed;left:0;right:0;top:0;height:2000px;background:#eee}.bar button{pointer-events:auto;width:50px;height:50px}</style><main><div style="height:300px"></div><button class="k">x</button><div style="height:2000px"></div></main><div class="bar" id="bar" style="color:red"><button id="inner">i</button></div>');
     const before = await page.evaluate(() => [document.getElementById('bar').getAttribute('style'), document.getElementById('inner').getAttribute('style'), getComputedStyle(document.getElementById('bar')).pointerEvents, getComputedStyle(document.getElementById('inner')).pointerEvents]);
     assert.deepEqual(await page.evaluate(collectSmallTouchTargets), []);
@@ -159,7 +174,7 @@ test('Ziel unter sticky/fixer Leiste wird frei gemessen, die Leiste ist danach u
     assert.equal(await page.evaluate(() => document.querySelectorAll('[data-tp-durchlaessig]').length), 0, 'kein Marker uebrig');
     assert.equal(await page.evaluate(() => document.head.querySelectorAll('style').length), 1, 'temporaeres Stylesheet entfernt');
     assert.deepEqual(after, before, 'pointer-events und style-Attribut exakt wie vorher');
-  } finally { await browser.close(); }
+  });
 });
 
 test('44x44-X-Flaeche (clip-path) wird gemeldet, obwohl Mitte und Ecken treffen', { skip }, async () => {
@@ -169,13 +184,11 @@ test('44x44-X-Flaeche (clip-path) wird gemeldet, obwohl Mitte und Ecken treffen'
 });
 
 test('scroll-behavior:smooth der Seite: Scrollposition ist nach der Messung sofort wieder exakt', { skip }, async () => {
-  const browser = await chromium.launch({ executablePath });
-  try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await mitSeite({ viewport: { width: 390, height: 844 } }, async page => {
     await page.setContent('<!doctype html><style>html{scroll-behavior:smooth}body{margin:0}button{display:block;width:30px;height:30px;margin-left:20px}</style><main><div style="height:300px"></div><button>a</button><div style="height:3000px"></div></main>');
     const [scrollY] = await page.evaluate(`(() => { scrollTo({ top: 150, behavior: 'instant' }); const result = (${collectSmallTouchTargets.toString()})(); return [window.scrollY, result.length]; })()`);
     assert.equal(scrollY, 150);
-  } finally { await browser.close(); }
+  });
 });
 
 test('44x44-Ziel mit clip-path inset(5px 0) (44x34 treffbar) wird gemeldet', { skip }, async () => {
@@ -185,16 +198,14 @@ test('44x44-Ziel mit clip-path inset(5px 0) (44x34 treffbar) wird gemeldet', { s
 });
 
 test('Overlay mit eigenem Button in main: verdeckter 24x24-Knopf wird gemeldet, Overlay-Button gemessen, Overlays danach klickbar', { skip }, async () => {
-  const browser = await chromium.launch({ executablePath });
-  try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await mitSeite({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
     await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}button{display:block;padding:0;border:0}.u{width:24px;height:24px;margin:300px 0 0 20px}.ov{position:fixed;left:0;right:0;top:0;height:2000px;background:rgba(0,0,0,.1)}.ov button{width:44px;height:44px;margin:200px 0 0 150px}.klein{width:30px!important;height:30px!important;margin-top:100px!important}</style><main><button class="u">u</button><div class="ov" id="ov"><button id="im">ok</button><button id="ik" class="klein">k</button></div></main>');
     const r = await page.evaluate(collectSmallTouchTargets);
     const sizes = r.map(t => `${t.width}x${t.height}`).sort();
     assert.deepEqual(sizes, ['24x24', '30x30'], 'verdeckter Knopf und kleiner Overlay-Knopf werden beide gemeldet, der 44-px-Overlay-Button besteht');
     const state = await page.evaluate(() => [document.querySelectorAll('[data-tp-durchlaessig]').length, document.head.querySelectorAll('style').length, getComputedStyle(document.getElementById('ov')).pointerEvents, (() => { const b = document.getElementById('im').getBoundingClientRect(); return document.elementFromPoint(b.left + 5, b.top + 5) === document.getElementById('im'); })()]);
     assert.deepEqual(state, [0, 1, 'auto', true], 'Marker und temporaeres Stylesheet entfernt, Overlay-Button wieder klickbar');
-  } finally { await browser.close(); }
+  });
 });
 
 test('Vollstaendig verdecktes Ziel faellt nicht still weg: als 0x0 gemeldet', { skip }, async () => {
@@ -217,15 +228,13 @@ test('Ziel in content-visibility:auto weit unter dem Fold wird gemessen (30x30),
 });
 
 async function imContainer(knopf) {
-  const browser = await chromium.launch({ executablePath });
-  try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  return await mitSeite({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
     await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0}main{display:block;padding:600px 0 2000px}#c{height:300px;overflow:auto;margin-left:20px;width:200px}.in{height:2000px;position:relative}button{display:block;padding:0;border:0;position:absolute;bottom:0;left:20px;${knopf}}</style><main><div id="c"><div class="in"><button>x</button></div></div></main>`);
     await page.evaluate(() => { document.getElementById('c').scrollTop = 120; window.scrollTo({ top: 200, behavior: 'instant' }); });
     const r = await page.evaluate(collectSmallTouchTargets);
     const after = await page.evaluate(() => [document.getElementById('c').scrollTop, window.scrollY]);
     return { r, after };
-  } finally { await browser.close(); }
+  });
 }
 
 test('44x44-Knopf unten in 2000 px hohem Inhalt eines 300-px-Ueberlaufcontainers besteht; Scrollpositionen danach exakt wie vorher', { skip }, async () => {
