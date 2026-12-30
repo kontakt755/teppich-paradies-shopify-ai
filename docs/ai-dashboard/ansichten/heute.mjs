@@ -56,7 +56,7 @@ import { shopwache, ensureShopwache } from './shopwache.mjs';
 import { ensureAkquise, akquiseFaellig } from './akquise.mjs';
 import { ensureHausverwaltungen, hausverwaltungenFaellig } from './hausverwaltungen.mjs';
 import { ausschreibungen, ensureAusschreibungen, ausschreibungenQuelle } from './ausschreibungen.mjs';
-import { heuteDaten, ensureHeuteLieferanten, ensureHeuteAufgaben, ensureHeuteMusterTexte } from './heute/daten.mjs';
+import { heuteDaten, ensureHeuteLieferanten, ensureHeuteAufgaben, ensureHeuteMusterTexte, ensureHeuteAmpel } from './heute/daten.mjs';
 import { musterNachfassenStand } from './heute/muster-nachfassen.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../lib/nachfrage-mails.mjs';
 import { shopifyAbgleich, ensureShopifyAbgleich, shopifyAbgleichTodos } from './einkauf/shopify-abgleich.mjs';
@@ -217,6 +217,7 @@ function ladenVorbereitet() {
 function viewShop() {
   ensureKundenBestellungen(); ensureEinkaufAuftragsstatus(); ensureEinkaufBestellungen();
   ensureHeuteLieferanten(); ensureMusterPacken(); ensureMusterAnrufe(); ensureAktualisierung(); ensureServiceanfragen();
+  if (darfAnsicht('onlineshop')) ensureHeuteAmpel();
   const nf = nachfassStand('laden');
   // Versandfehler und vorhandene Nachfragen sind Kerngeschaeft, auch ohne allgemeine Aufgaben.
   ensureHeuteMusterTexte();
@@ -240,7 +241,7 @@ function viewShop() {
     ${seitGestern()}
     ${kundenanliegenBlock()}
     ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken, stornos: stornoIds() })}
-    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds(), warnungFuer: belegWarnung })}
+    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds(), warnungFuer: belegWarnung, gewinn: darfAnsicht('onlineshop') ? heuteDaten.ampel : null })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${ladenVorbereitet()}
     ${werkbankFragenZeile()}

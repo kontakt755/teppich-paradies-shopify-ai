@@ -155,6 +155,9 @@ function kostenAusSchaetzung(w, titelVon) {
     kettel: r2(summe(posten.filter(x => x.art === 'kettel').map(x => x.betrag))),
     zuschlag: r2(summe(posten.filter(x => x.art === 'weg' && x.vomLieferanten).map(x => x.betrag))),
     weg: r2(summe(posten.filter(x => x.art === 'weg' && !x.vomLieferanten).map(x => x.betrag))),
+    // Ware soll direkt zum Kunden, der Lieferant faehrt laut Stammdaten aber nur im Nahbereich: Der Weg ueber unser
+    // Lager ist dann nur angenommen (Bestell-Ampel, bestell-ampel.mjs).
+    umweg: d.positionen.length > 0 && d.positionen.every(p => p.ziel === 'kunde' && !p.vermerkt),
     hinweise: [
       ...(verschnitt ? [`Annahme: Lieferant berechnet die volle Rollenbreite (Verschnitt ${verschnitt.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € im Einkauf), wie in den bisherigen Rechnungen.`] : []),
       ...(d.eigeneZustellung ? ['Fahrt im eigenen Liefergebiet nicht eingerechnet.'] : []),
@@ -254,6 +257,8 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
   return {
     ...zeile, ware: kosten.ware, verschnitt: kosten.verschnitt ?? 0, kettel: kosten.kettel, zuschlag: kosten.zuschlag, weg: kosten.weg,
     kostenGeschaetzt: guete !== 'belegt' || Boolean(ausBeleg?.kostenGeschaetzt),
+    // Kosten, die nur aus einer Annahme stammen (volle Rollenbreite, Weg ueber unser Lager); aus Belegen nie.
+    ausAnnahme: ausBeleg ? 0 : r2((kosten.verschnitt ?? 0) + (kosten.umweg ? kosten.weg : 0)),
     gebuehr: gebuehrBetrag, gebuehrGuete, rohertrag, quote: e.netto > 0 ? rohertrag / e.netto : null,
   };
 }
