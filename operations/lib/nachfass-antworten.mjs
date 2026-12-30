@@ -372,6 +372,66 @@ export function werteAus(nachrichten, sendungen, eigene = []) {
   return { abmeldungen: [...abmeldungen.values()], unzustellbar: [...unzustellbar.values()], hinweise };
 }
 
+// ---------------------------------------------------------------------------
+// Hat der Kunde geschrieben? (#3694)
+// ---------------------------------------------------------------------------
+
+const FORMULAR_ABSENDER = 'mailer@shopify.com';
+/** Gmail-Suchen gehen nur mit druckbarem ASCII (imapText) - und nichts aus einer Adresse darf die Suche umbauen. */
+const suchbar = a => /^[\x21-\x7e]+$/.test(a) && !/["(){}\\]/.test(a);
+/** Laengster Anfang des Betreffs, den die ASCII-Suche versteht, ohne angeschnittenes letztes Wort. */
+function betreffAnfang(betreff) {
+  const ascii = /^[\x20-\x7e]*/.exec(String(betreff ?? ''))[0];
+  return (ascii.length === String(betreff ?? '').length ? ascii : ascii.replace(/\S*$/, '')).replace(/["(){}\\]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Welche faelligen Kunden haben seit dem Versand (erste Nachfrage) bzw. seit unserer ersten Nachfrage (Erinnerung)
+ * selbst geschrieben - egal was: "nichts da", Reklamation, Frage? Dann antwortet ein Mensch, keine Automatik.
+ * Gefunden wird ueber Absender, Kontaktformular (Antwort-an) und Antworten auf unsere Mail von anderer Adresse.
+ * Abwesenheitsnotizen zaehlen nicht, eine Mail ohne lesbares Datum schon. Wirft, wenn die Suche nicht geht.
+ * @param {object[]} eintraege  Eintraege aus musterNachfassen().offen mit kontakt.email und postSeit
+ * @returns {Promise<Map<string, {grund: string, mailId?: string, auszug?: string}>>}  orderId -> warum keine Mail
+ */
+export async function kundenpostSeit({ zugang, eintraege = [], sendungen = [], jetzt = new Date(), lesen = nachrichtenNurLesend } = {}) {
+  const treffer = new Map();
+  const zuPruefen = [];
+  for (const e of eintraege) {
+    if (suchbar(normAdr(e.kontakt?.email))) zuPruefen.push({ ...e, an: normAdr(e.kontakt.email) });
+    else treffer.set(e.orderId, { grund: 'Postfach für diese Adresse nicht prüfbar' });
+  }
+  if (!zuPruefen.length) return treffer;
+  const adressen = [...new Set(zuPruefen.map(e => e.an))];
+  const aelteste = Math.min(...zuPruefen.map(e => Date.parse(e.postSeit)));
+  const seit = `newer_than:${Math.ceil((jetzt.getTime() - aelteste) / TAG_MS) + 2}d`;
+  const eigeneSendungen = sendungen.filter(s => adressen.includes(normAdr(s?.an)));
+  const index = versandIndex(eigeneSendungen);
+  const suchen = [];
+  for (let i = 0; i < adressen.length; i += 20) suchen.push(`from:(${adressen.slice(i, i + 20).join(' OR ')}) ${seit}`);
+  suchen.push(`from:${FORMULAR_ABSENDER} subject:"Neue Kundennachricht" ${seit}`);
+  for (const b of new Set(eigeneSendungen.map(s => betreffAnfang(s.betreff)))) if (b) suchen.push(`subject:"${b}" -from:me ${seit}`);
+  const meine = new Set([zugang.absender, zugang.benutzer, zugang.kopie].filter(Boolean).map(normAdr));
+  const kundeVon = (mail) => {
+    if (mail.absender === FORMULAR_ABSENDER) return adressen.filter(a => normAdr(mail.kopf.get('reply-to')?.join(' ')).includes(a));
+    if (!mail.absender || meine.has(mail.absender) || istUnzustellbarAbsender(mail.absender)) return [];
+    return [mail.absender, normAdr(sendungZurAntwort(mail, index)?.an)].filter(a => adressen.includes(a));
+  };
+  const { nachrichten } = await lesen(zugang, suchen, { auswahl: kopf => kundeVon(leseMail(kopf)).length > 0 });
+  for (const n of nachrichten) {
+    const mail = leseMail(n.roh);
+    const formular = mail.absender === FORMULAR_ABSENDER;
+    if (mail.automatisch && !formular) continue;
+    const kunden = kundeVon(mail);
+    const am = Date.parse(mail.kopf.get('date')?.[0] || '');
+    for (const e of zuPruefen) {
+      if (!kunden.includes(e.an) || treffer.has(e.orderId) || am <= Date.parse(e.postSeit)) continue;
+      const text = formular ? mail.betreff : eigenerText(mail.text) || mail.betreff;
+      treffer.set(e.orderId, { grund: 'Kunde hat geschrieben', mailId: n.id, auszug: text.replace(/\s+/g, ' ').trim().slice(0, AUSZUG_ZEICHEN) });
+    }
+  }
+  return treffer;
+}
+
 /** Kopf-Vorauswahl, damit nur Antworten auf Nachfassmails und Unzustellbar-Meldungen ganz geholt werden. */
 export function kopfPasst(kopf, sendungen) {
   const index = versandIndex(sendungen);

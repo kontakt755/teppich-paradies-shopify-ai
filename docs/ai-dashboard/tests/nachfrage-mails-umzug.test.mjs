@@ -92,3 +92,15 @@ test('w-276: Kaestchen vorab angehakt, nennt die Ware, versteckt nur auf Wunsch,
   assert.match(kundenmailFeld([ware(1)], { versteckt: true }), /data-kundenmail hidden/);
   assert.equal(kundenmailFeld([]), '');
 });
+
+test('#3694: Zurueckgehaltene stehen mit Grund unter "Bitte prüfen", nie als "geht automatisch raus"; die Zeile warnt', () => {
+  heuteDaten.musterTexte = { verfuegbar: true, texte: { erste: { betreff: 'Ihre Muster', text: 'Guten Tag' } }, versand: { eingerichtet: true, letzterLauf: { am: new Date().toISOString(), verschickt: 0 } } };
+  const e = { orderId: 'o1', orderName: '#T1', kundenname: 'Testkunde', stufe: 'erste', tage: 6, muster: ['Testvelours: Sand'], produkte: [], kontakt: { weg: 'email', email: 'a@example.invalid' }, grund: '1 von 2 Mustern nicht verschickt' };
+  const s = { offen: [], pruefen: [e], erledigt: [], abgemeldet: [] };
+  assert.match(nachfrageMailsZeile(s, false), /warn[\s\S]*1 bitte prüfen, keine automatische Mail/);
+  const html = musterNachfassenBlock(s, { eingebettet: true });
+  assert.match(html, /Bitte prüfen – hier geht nichts automatisch raus/);
+  assert.match(html, /1 von 2 Mustern nicht verschickt/);
+  assert.doesNotMatch(html, /Geht beim nächsten Lauf automatisch/);
+  assert.match(html, /data-mn-nichtnoetig="o1"/);
+});

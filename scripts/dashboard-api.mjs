@@ -44,7 +44,8 @@ import { texteAusMarkdown, musterKurz, musterNachfassen, nachfragenBuendeln, adr
 import { kundeInformiertAus } from '../docs/ai-dashboard/lib/auftrags-ablauf.mjs';
 import { grenzeFuer } from '../docs/ai-dashboard/lib/datenstand.mjs';
 import { postfachPfad, stopplistePfad, versandPfad, lieferterminVersandPfad, avisVersandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
-import { postfachAbgleich } from '../operations/lib/nachfass-antworten.mjs';
+import { postfachAbgleich, kundenpostSeit } from '../operations/lib/nachfass-antworten.mjs';
+import { LADEN_ZU, feiertageBrandenburg } from '../operations/lib/ladentage.mjs';
 import { unklareAbgleichen } from '../operations/lib/nachfass-unklar.mjs';
 import { sendeMail as smtpSenden, adresse } from '../operations/lib/smtp.mjs';
 import { toIssueRecord } from './build-dashboard-data.mjs';
@@ -1138,7 +1139,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   function zeitleistenFelder(z) {
     if (!z) return { auftragsart: null, verlauf: [], verlaufNotizen: [], naechsterSchritt: null, zeitleisteAbgeschlossen: false };
     return { auftragsart: z.auftragsart, verlauf: z.verlauf, verlaufNotizen: z.verlaufNotizen, naechsterSchritt: z.naechsterSchritt, zeitleisteAbgeschlossen: z.abgeschlossen,
-      ...(z.direktmuster ? { direktmuster: z.direktmuster } : {}), ...(z.musterVermisst ? { musterVermisst: true } : {}) };
+      ...(z.direktmuster ? { direktmuster: z.direktmuster } : {}), ...(z.musterVermisst ? { musterVermisst: true } : {}),
+      ...(z.nachfassHalten ? { nachfassHalten: z.nachfassHalten } : {}), ...(z.nachfassAb ? { nachfassAb: z.nachfassAb } : {}) };
   }
 
   /** Dringendster naechster Schritt ueber die echten Bestellungen eines Kunden, mit Bezug zur Bestellung. */
@@ -2692,19 +2694,20 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return abbruch('stoerung', e.message);
       }
 
+      // Zeitlimit oder Verbindungsabbruch: genau ein unmittelbarer zweiter Versuch (AGENTS.md); alles andere bricht sofort ab.
+      const mitZweitversuch = async (suchen) => {
+        try { return await suchen(); } catch (e) {
+          if (!/Zeitlimit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE|timed? ?out|Verbindung (?:getrennt|abgebrochen)/i.test(String(e?.message || e))) throw e;
+          return suchen();
+        }
+      };
       // Postfach-Abgleich VOR dem Versand. Ohne Postfach (nur in der Probe moeglich) gibt es nichts zu suchen.
       if (pf.zugang) {
         let abgleich;
         // Das Suchfenster reicht bis zur aeltesten Sendung im Protokoll, auch nach einer langen Pause des Laufs.
         const suchen = () => postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, jetzt, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
         try {
-          try {
-            abgleich = await suchen();
-          } catch (e) {
-            // Zeitlimit oder Verbindungsabbruch: genau ein unmittelbarer zweiter Versuch (AGENTS.md); alles andere bricht sofort ab.
-            if (!/Zeitlimit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE|timed? ?out|Verbindung (?:getrennt|abgebrochen)/i.test(String(e?.message || e))) throw e;
-            abgleich = await suchen();
-          }
+          abgleich = await mitZweitversuch(suchen);
         } catch (e) {
           const grund = String(e?.message || e).slice(0, 160);
           if (!probe) { try { merkeAbgleich(hinweisePfad(dir), { fehler: grund, jetzt }); } catch { /* der Abbruch unten zaehlt */ } }
@@ -2768,7 +2771,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const bestellungen = this.kundenBestellungen();
       if (!bestellungen.verfuegbar) return abbruch('keine-daten', bestellungen.hinweis || 'Bestelldaten fehlen.');
 
-      const { offen, abgemeldet } = musterNachfassen(bestellungen.zeilen, { jetzt, abgemeldet: stoppliste });
+      const { offen, pruefen, abgemeldet } = musterNachfassen(bestellungen.zeilen, { jetzt, abgemeldet: stoppliste });
+      // Im Zweifel keine Mail (#3694): Grund steht im Bericht, im letzten Lauf und in der Karte unter "Bitte prüfen".
+      const gehalten = [];
+      const halten = (e, grund) => ergebnis.uebersprungen.push({ orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, kundenname: e.kundenname, grund });
+      for (const e of pruefen) halten(e, e.grund);
       for (const e of abgemeldet) ergebnis.uebersprungen.push({ orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, grund: 'abgemeldet' });
       const kopieAn = pf.zugang && kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
       ergebnis.kopie = kopieAn;
@@ -2847,11 +2854,36 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           continue;
         }
         // Hoechstens eine Mail je Adresse in 10 Tagen (w-377): bleibt faellig, geht spaeter raus.
-        if (e.stufe === 'erste' && adresseGesperrt(versand.sendungen, e.kontakt.email, jetzt)) {
+        if (adresseGesperrt(versand.sendungen, e.kontakt.email, jetzt)) {
           ergebnis.uebersprungen.push({ ...kurz, grund: 'an diese Adresse ging vor weniger als 10 Tagen eine Nachfrage' });
           continue;
         }
         zuSenden.push(e);
+      }
+
+      // Feiertag oder Schliesstag: die Mail bietet Telefon und Beratung an, und der Brief war nicht unterwegs. Alles bleibt faellig.
+      const heute = kalendertag(jetzt);
+      if (LADEN_ZU.has(heute) || feiertageBrandenburg(Number(heute.slice(0, 4))).has(heute)) {
+        for (const e of zuSenden.splice(0)) halten(e, 'Laden geschlossen');
+        gehalten.push(...(versand.letzterLauf?.gehalten || []));
+      }
+      if (zuSenden.length && pf.zugang) {
+        try {
+          const post = await mitZweitversuch(() => kundenpostSeit({ zugang: pf.zugang, eintraege: zuSenden, sendungen: versand.sendungen, jetzt, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) }));
+          const neu = [];
+          for (const e of zuSenden.splice(0)) {
+            const p = post.get(e.orderId);
+            if (!p) { zuSenden.push(e); continue; }
+            halten(e, p.grund);
+            gehalten.push({ orderId: e.orderId, grund: p.grund });
+            if (p.mailId) neu.push({ art: 'antwort', mailId: p.mailId, email: e.kontakt.email, orderId: e.orderId, orderName: e.orderName, auszug: p.auszug });
+          }
+          if (!probe && neu.length) merkeAbgleich(hinweisePfad(dir), { neu, jetzt });
+        } catch (e) {
+          const grund = String(e?.message || e).slice(0, 160);
+          if (!probe) { try { merkeAbgleich(hinweisePfad(dir), { fehler: grund, jetzt }); } catch { /* der Abbruch unten zaehlt */ } }
+          return abbruch('stoerung', `Postfach-Suche fehlgeschlagen – nichts verschickt: ${grund}`);
+        }
       }
 
       for (const b of nachfragenBuendeln(zuSenden)) {
@@ -2883,7 +2915,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         }
         // Ganzes Buendel ueberspringen, nicht einzelne herausnehmen: die Sammelmail nennt alle Bestellungen.
         // Die uebrigen bleiben faellig und gehen beim naechsten Lauf neu gebuendelt raus.
-        if (b.eintraege.some(e => schonVerschickt(frisch, e.orderId, e.stufe)) || (b.stufe === 'erste' && adresseGesperrt(frisch.sendungen, an, jetzt))) {
+        if (b.eintraege.some(e => schonVerschickt(frisch, e.orderId, e.stufe)) || adresseGesperrt(frisch.sendungen, an, jetzt)) {
           for (const e of b.eintraege) ergebnis.uebersprungen.push({ ...kurzVon(e), grund: 'inzwischen anderweitig verschickt' });
           continue;
         }
@@ -2929,7 +2961,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.verschickt.push({ ...kurz, an, betreff: mail.betreff, kopie: kopieAn });
       }
       if (!probe) {
-        const lauf = { am: jetzt.toISOString(), verschickt: ergebnis.verschickt.length, nachgetragen: ergebnis.nachgetragen.length, uebersprungen: ergebnis.uebersprungen.length, fehler: ergebnis.fehler.length, kopie: kopieAn };
+        const lauf = { am: jetzt.toISOString(), verschickt: ergebnis.verschickt.length, nachgetragen: ergebnis.nachgetragen.length, uebersprungen: ergebnis.uebersprungen.length, fehler: ergebnis.fehler.length, kopie: kopieAn, ...(gehalten.length ? { gehalten } : {}) };
         sichern({ lauf });
         audit({ actor: AUTOMATISCH, action: 'nachfassen-lauf', ...lauf });
       }
@@ -2968,9 +3000,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
       const bestellungen = this.kundenBestellungen();
       if (!bestellungen.verfuegbar) throw new ApiError(409, bestellungen.hinweis || 'Bestelldaten fehlen.');
-      const { offen, abgemeldet } = musterNachfassen(bestellungen.zeilen, { jetzt, abgemeldet: stoppliste });
+      const { offen, pruefen, abgemeldet } = musterNachfassen(bestellungen.zeilen, { jetzt, abgemeldet: stoppliste });
       if (abgemeldet.some(a => a.orderId === orderId)) throw new ApiError(409, 'Der Kunde hat sich abgemeldet – keine Nachfragen mehr.');
-      const e = offen.find(o => o.orderId === orderId);
+      // Auch zurueckgehaltene (#3694): hier hat ein Mensch nachgesehen und den Text vor sich.
+      const e = [...offen, ...pruefen].find(o => o.orderId === orderId);
       if (!e) throw new ApiError(409, 'Für diese Bestellung steht keine Nachfrage mehr an – schon nachgefasst? Seite neu laden.');
       if (payload?.stufe && payload.stufe !== e.stufe) throw new ApiError(409, 'Der Stand hat sich inzwischen geändert – Seite neu laden.');
       if (e.kontakt.weg !== 'email') throw new ApiError(409, 'Für diesen Kunden ist keine E-Mail-Adresse hinterlegt.');

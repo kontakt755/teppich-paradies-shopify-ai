@@ -1,0 +1,6 @@
+## 2026-12-30 · Nachfrage-Mail zu Mustern: im Zweifel nicht senden (#3694)
+
+- **Geaendert:** Die automatische Mail „Ihre Muster sollten angekommen sein“ geht nicht mehr raus, wenn ein Muster der Bestellung nie mitgeschickt wurde, wenn beim Direktversand nur Shopify „versendet“ sagt, oder wenn der Kunde seit dem Versand bzw. seit unserer ersten Mail selbst geschrieben hat (Mail, Kontaktformular). Diese Fälle stehen in der Karte „Automatische Nachfrage-Mails“ unter „Bitte prüfen“ mit Grund; der Laden kann selbst senden oder „Nicht nötig“ klicken. Die erste Mail kommt 4 Werktage statt 4 Kalendertage nach dem Versand (ohne Feiertage in Brandenburg und Berlin). An Feiertagen und Schließtagen des Ladens geht nichts raus. Die Sperre „eine Mail je Adresse in 10 Tagen“ gilt auch für die Erinnerung. Mailtexte unverändert.
+- **Getestet:** Neue Suite `docs/ai-dashboard/tests/nachfassen-halten.test.mjs` (9 Fälle, vorher alle rot). Trockenlauf auf einer Kopie der echten Daten für die nächsten Läufe.
+- **Risiken/Annahmen:** Ein Brief, der in der Post verloren geht, bleibt unerkannt, bis der Kunde sich meldet. Anrufe und Besuche im Laden sieht der Lauf nicht. Scheitert die Suche nach Kundenpost, geht an dem Tag nichts raus.
+- **Nächste Stufe:** Wortlaut für Kunden, denen ein Muster fehlt (Entscheidung des Inhabers).

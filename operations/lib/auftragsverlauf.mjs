@@ -468,6 +468,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     ? direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfassenSeit: direktNachfassenSeit, jetzt }) : null;
   if (direktmuster) ergebnis.direktmuster = direktmuster.stand;
   if (vermisst) ergebnis.musterVermisst = true;
+  if (art === AUFTRAGSART.MUSTER) Object.assign(ergebnis, nachfassSchutz(auftrag, { statusAlle, kommtNichtP, empfangBestaetigt: Boolean(jeSchritt.kunde_hat_muster?.length), nachfassenSeit: direktNachfassenSeit }));
   const kommtNichtStand = kommtNicht ? { anzahl: kommtNicht, von: muster.length, alle: nichtDa.every(kommtNichtP) } : null;
   if (vermisst && !abgeschlossen && rueckruf.status !== 'erledigt') {
     return { ...ergebnis, naechsterSchritt: { ...rot(schritt('wir', 'Kunde vermisst sein Muster – beim Hersteller nachfragen und Kunden anrufen',
@@ -482,6 +483,32 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     return { ...ergebnis, naechsterSchritt: direktmusterSchritt(ergebnis, auftrag, jetzt) };
   }
   return { ...ergebnis, naechsterSchritt: naechsterSchritt(ergebnis, { auftrag, versand, beschaffung, lieferantAmpel, nachverfolgbar: pos.gesamt > 0, kommtNicht: kommtNichtStand, jetzt }) };
+}
+
+/**
+ * Schutz vor der falschen Nachfrage "Ihre Muster sollten angekommen sein" (#3694). "Raus" gilt fuer den Auftrag auch, wenn
+ * ein Muster nie mitging (nicht lieferbar, ohne dieses Muster gepackt) - fuer den Ablauf richtig, fuer die Mail falsch.
+ *   nachfassHalten  Grund, warum keine automatische Mail rausgeht (docs/ai-dashboard/lib/muster-nachfassen.mjs `pruefen`)
+ *   nachfassAb      Direktmuster: fruehester Zaehltag (5 Werktage nach der Bestellmail), auch wenn "raus" frueher gebucht ist
+ * Hat der Laden den Empfang bestaetigt, gibt es nichts zu halten.
+ */
+function nachfassSchutz(auftrag, { statusAlle, kommtNichtP, empfangBestaetigt, nachfassenSeit }) {
+  if (empfangBestaetigt) return {};
+  const posten = (auftrag?.positionen ?? []).filter(p => p?.istMuster && p.lineItemId)
+    .map(p => ({ p, e: statusAlle[positionKey(auftrag.id, p.lineItemId)] || null }))
+    .filter(x => x.e?.ausShopify?.grund !== 'storniert');
+  const nieRaus = ({ p, e }) => kommtNichtP(p) || (e?.status === 'erledigt' && !e.rausAm);
+  const fehlen = posten.filter(nieRaus).length;
+  if (fehlen) return { nachfassHalten: `${fehlen} von ${posten.length} Mustern nicht verschickt` };
+  const direkt = posten.filter(x => x.e?.ueber === 'kunde' && x.e.rausAm);
+  const seit = kalendertag(nachfassenSeit);
+  // Nur Shopify sagt "versendet", der Hersteller hat nichts gemeldet: dieselbe Lage wie "vermutlich beim Kunden" - dafuer
+  // gibt es den Schalter direktmuster (Altfaelle nie).
+  if (direkt.some(x => x.e.ausShopify?.grund === 'erfuellt' && x.e.ausShopify.vonStatus === 'bestellt' && !(seit && fristNachBestellmail(x.e) > seit))) {
+    return { nachfassHalten: 'Versand durch den Hersteller nicht belegt' };
+  }
+  const ab = direkt.map(x => fristNachBestellmail(x.e)).filter(Boolean).sort().at(-1);
+  return ab ? { nachfassAb: ab } : {};
 }
 
 /**
@@ -525,7 +552,7 @@ function direktmusterSchritt(stand, auftrag, jetzt) {
 /** Steht laut Nachfassmodell (lib/muster-nachfassen.mjs) eine Nachfrage an? Sonst null. */
 function nachfassSchritt(stand, auftrag, jetzt) {
   const nach = musterNachfassen([{ orderId: auftrag?.id, orderName: auftrag?.name,
-    auftragsart: 'muster', verlauf: stand.verlauf, auftrag, email: auftrag?.details?.kunde?.email, direktmuster: stand.direktmuster, musterVermisst: stand.musterVermisst,
+    auftragsart: 'muster', verlauf: stand.verlauf, auftrag, email: auftrag?.details?.kunde?.email, direktmuster: stand.direktmuster, musterVermisst: stand.musterVermisst, nachfassHalten: stand.nachfassHalten, nachfassAb: stand.nachfassAb,
     telefon: auftrag?.details?.kunde?.telefon, beratungOffen: auftrag?.checks?.beratung === 'Ja' }], { jetzt }).offen[0];
   if (!nach) return null;
   return { ...schritt('wir', nach.stufe === 'erinnerung' ? 'Muster-Erinnerung im bestehenden Ablauf prüfen' : 'Muster nach Versand nachfassen',

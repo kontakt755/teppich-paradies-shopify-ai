@@ -20,6 +20,8 @@ function nachfrageWarnungen(nach, texte) {
   const zeilen = [];
   const offen = nach?.offen?.length || 0;
   if (offen && versandLaeuft(texte) === false) zeilen.push(`${plural(offen, 'Nachfrage-Mail ist', 'Nachfrage-Mails sind')} fällig, der automatische Versand läuft aber nicht. ${link('Ansehen')}`);
+  const pruefen = nach?.pruefen?.length || 0;
+  if (pruefen) zeilen.push(`${plural(pruefen, 'Nachfrage-Mail wurde', 'Nachfrage-Mails wurden')} zurückgehalten, bitte prüfen. ${link('Ansehen')}`);
   if (texte.versand?.letzterLauf?.fehler) zeilen.push(`Der letzte Lauf der Nachfrage-Mails meldet Fehler. ${link('Ansehen')}`);
   if (texte.abgleichFehler) zeilen.push(`Die Postfach-Suche vor den Nachfrage-Mails ist fehlgeschlagen. Solange das so ist, geht keine Nachfrage raus. ${link('Ansehen')}`);
   if (texte.antwortHinweise?.length) zeilen.push(`${plural(texte.antwortHinweise.length, 'Hinweis', 'Hinweise')} aus dem Postfach zu Nachfrage-Mails. ${link('Lesen')}`);
@@ -38,7 +40,7 @@ export function shopNacharbeitBlock({ bestellungen = null, nachfassen = null, te
     return raus && !empfang && !zugestellt && !z.zeitleisteAbgeschlossen;
   });
   const stopp = new Map((texte?.abgemeldet || []).map(e => [String(e.email || '').toLowerCase(), { am: e.am }]));
-  const nach = nachfassen || (bestellungen?.verfuegbar && texte ? musterNachfassen(zeilen, { abgemeldet: stopp }) : null);
+  const nach = nachfassen || (bestellungen?.verfuegbar && texte ? musterNachfassen(zeilen, { abgemeldet: stopp, gehalten: texte.versand?.letzterLauf?.gehalten }) : null);
   const faelle = liste => liste.slice(0, 3).map(z => `<li><a href="${esc(bestellLink(z))}">${esc(z.orderName || 'Bestellung')} prüfen</a></li>`).join('');
   const quellfehler = !bestellungen ? '<p role="status">Bestellungen werden geladen …</p>'
     : bestellungen.fehler || bestellungen.verfuegbar === false ? '<p class="notice warn">Bestellungen sind nicht verfügbar. Bitte die zugehörige Arbeitsliste prüfen.</p>' : '';
