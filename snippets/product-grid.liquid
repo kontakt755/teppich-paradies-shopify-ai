@@ -175,6 +175,15 @@
     {% else %}
       {% if enable_infinite_scroll %}
         <span ref="viewMorePrevious"></span>
+        {%- comment -%}
+          TP: echter Blaetterlink neben dem Nachlade-Sentinel (Issue 3531).
+          Suchmaschinen folgen nur href, nicht dem Nachladen. Der Link traegt
+          bewusst kein ref (sonst loest er das Nachladen ein zweites Mal aus)
+          und ist nur bei Tastaturfokus sichtbar (visually-hidden).
+        {%- endcomment -%}
+        {%- if paginate.previous -%}
+          <a class="tp-blaetterlink visually-hidden" href="{{ paginate.previous.url }}">Seite {{ paginate.current_page | minus: 1 }} der Produkte öffnen</a>
+        {%- endif -%}
       {% endif %}
 
       {%- comment -%}
@@ -236,6 +245,9 @@
       </ul>
       {% if enable_infinite_scroll != false %}
         <span ref="viewMoreNext"></span>
+        {%- if paginate.next -%}
+          <a class="tp-blaetterlink visually-hidden" href="{{ paginate.next.url }}">Seite {{ paginate.current_page | plus: 1 }} der Produkte öffnen</a>
+        {%- endif -%}
       {% else %}
         {% render 'pagination-controls', paginate: paginate %}
       {% endif %}
