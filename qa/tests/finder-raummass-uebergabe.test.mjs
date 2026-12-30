@@ -64,7 +64,9 @@ test('Finder uebertraegt nur ganze, fuer die Raumhilfe gueltige Zentimeter', () 
   }
 });
 
-for (const [breite, laenge, qmPaket, pakete] of [[104, 364, 1.988, 3], [101, 459, 4.87, 2], [409, 584, 4.18, 7], [400, 300, 4.87, 3]]) {
+for (const [breite, laenge, qmPaket, pakete] of [[104, 364, 1.988, 3], [101, 459, 4.87, 2], [409, 584, 4.18, 7], [400, 300, 4.87, 3],
+  // Issue 3571: 10,0033 m² zaehlen als 10,01 - kaufmaennisch gerundet (10,00) waere es ein Paket weniger.
+  [167, 599, 10.505, 2]]) {
   test(`Paketgrenze ${breite} x ${laenge} cm: Angebot und Preisrahmen passen zur uebernommenen Raumflaeche`, () => {
     const raum = { breite, laenge };
     const roh = breite * laenge / 10000;

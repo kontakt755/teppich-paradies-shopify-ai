@@ -272,10 +272,10 @@
     };
   }
 
-  // Raumseiten wie summeRaeume() der Raumhilfe auf 0,01 m² runden, bevor
+  // Raumseiten wie summeRaeume() der Raumhilfe auf 0,01 m² aufrunden, bevor
   // ganze Pakete berechnet werden. Eine direkte m²-Eingabe bleibt erhalten.
   function paketFlaeche(flaeche, raum) {
-    return raum ? Math.round(raum.breite * raum.laenge / 100) / 100 : flaeche;
+    return raum ? Math.ceil(raum.breite * raum.laenge / 100) / 100 : flaeche;
   }
 
   // Paketrechnung mit dem guenstigsten lieferbaren Paket aus den Varianten der
