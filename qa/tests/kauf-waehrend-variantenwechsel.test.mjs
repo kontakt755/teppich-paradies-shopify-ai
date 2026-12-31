@@ -396,6 +396,27 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.gesendet, [ERSTER, '80 x 7 N80 I80']);
     });
 
+    // Zwischen der Antwort auf den vorigen Artikel und dem naechsten Takt der Warteschleife (100 ms)
+    // ging ein weiterer Klick sofort hinaus, der gemerkte folgte danach noch einmal.
+    await fall('Klick wartet, voriger Artikel gerade durch, noch einmal geklickt vor dem naechsten Takt: bleibt ein Kauf', { hilfe: false }, async (s) => {
+      await s.page.evaluate(() => {
+        const echt = window.setTimeout;
+        window.setTimeout = (f, ms, ...rest) => (ms === 100 ? ((window.takt = f), 0) : echt(f, ms, ...rest));
+      });
+      const addFrei = await wartenderKlick(s);
+      addFrei();
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER], 'der Takt steht noch aus');
+      await s.kauf.tap();
+      await s.ruhe();
+      assert.equal(await s.hinzugefuegt(), null, 'Knopf behauptet schon, es sei eingelegt');
+      await s.page.evaluate(() => window.takt());
+      await s.bis(() => s.gesendet.length >= 2);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER, '80 x 1 N80 I80']);
+      assert.equal(await s.text('kauf'), KAUFEN);
+    });
+
     // Zwei Warteschleifen liefen nebeneinander; die aeltere hob die Sperre fuer die ladende Variante auf.
     await fall('Klick wartet, geaendert, neu geklickt, andere Variante laedt: der naechste Klick kauft erst nach dem Laden', { hilfe: false }, async (s) => {
       const addFrei = await wartenderKlick(s);
@@ -442,7 +463,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.text('kauf'), KAUFEN);
     });
 
-    await fall('neue Variante ausverkauft: nichts gesendet, der Knopf sagt es',{ ausverkauft: 80 }, async (s) => {
+    await fall('neue Variante ausverkauft: nichts gesendet, der Knopf sagt es', { ausverkauft: 80 }, async (s) => {
       await s.waehle(80);
       await s.kauf.tap();
       s.antworten();

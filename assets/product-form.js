@@ -341,8 +341,12 @@ class ProductFormComponent extends Component {
     return this.#variantChangeInProgress;
   }
 
-  /** TP: Ist ein Artikel noch unterwegs und im Formular steht schon etwas anderes? Gleiche Angaben sind ein Doppelklick. */
+  /**
+   * TP: Ist ein Artikel noch unterwegs und im Formular steht schon etwas anderes? Gleiche Angaben sind ein Doppelklick.
+   * Ein gemerkter Klick zaehlt weiter, bis #wechselFertig ihn sendet: Der vorige Artikel ist dann oft schon durch.
+   */
   get wartetAufVorigen() {
+    if (this.#kaufwunsch) return true;
     return this.#legtEin && !!this.#gesendet && JSON.stringify([...this.#gesendet]) !== this.#angaben();
   }
 
