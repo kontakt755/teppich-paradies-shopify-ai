@@ -95,6 +95,7 @@ import {
 } from '../operations/lib/benutzer.mjs';
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
+import { pruefeMessung } from '../operations/lib/web-messabgleich.mjs';
 import { ampelFuer, ekAusBelegen, ekErgaenzen, kostenfeldZeile } from '../operations/lib/bestell-ampel.mjs';
 import { rechnungsIndex, ekAusRechnungen, rechnungsZeilen } from '../operations/lib/ek-rechnungen.mjs';
 import { belegpreisePfad } from '../operations/lib/rechnungspruefung.mjs';
@@ -5210,7 +5211,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!produkte.length) hinweise.push('Lexikon-Export fehlt: heutige Preise unbekannt.');
       return onlineshopFuerRolle({
         verfuegbar: true, ziel: ZIEL_ROHERTRAG, stand: { bestellungen: k.modell.erstellt ?? null, ekListe: ek.stand ?? null, belege: belegStand },
-        hinweise, ausgeschlossen, monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
+        hinweise, ausgeschlossen,
+        messung: benutzer?.rolle === 'inhaber'
+          ? pruefeMessung(readJsonIfExists(path.join(privatDirPath || privatDir(), 'kennzahlen', 'web-messabgleich.json')), jetzt) : null,
+        monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
         kaeufe: zeilen.map(({ positionen, orderId, ...z }) => ({ ...z, titel: [...new Set(positionen.map(p => p.titel))].join(', ') })),
         kaeufeKontrolle: preisKontrolleKaeufe(zeilen, { preise, ekAufschlag, gebuehrTarif }),
         sortiment,
