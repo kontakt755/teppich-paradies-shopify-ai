@@ -107,7 +107,7 @@ async function laden(browser, { korb: start = [...MASS, STUECK], antworten = [],
   s.inhalt = () => korb.map((z) => `${z.key[0]}=${z.menge}`).join(' ');
   s.tab = async () => {
     const page = await context.newPage();
-    page.setDefaultTimeout(6000);
+    page.setDefaultTimeout(20000); // laeuft neben allen anderen Suiten: Unter Last braucht schon das Laden der Seite mehrere Sekunden
     await page.goto('http://korb.test/korb');
     await page.waitForFunction(() => window.bereit);
     // Echter Tipp auf die Stelle: Playwrights click() wartete, bis das Element frei ist.
@@ -144,7 +144,7 @@ async function laden(browser, { korb: start = [...MASS, STUECK], antworten = [],
         }, 100), { once: true });
       }, abschnitt(korb)),
       ruhe: async (n) => {
-        for (let i = 0; s.anfragen.length < n && i < 60; i++) await page.waitForTimeout(50);
+        for (let i = 0; s.anfragen.length < n && i < 200; i++) await page.waitForTimeout(50);
         await page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
         await page.waitForTimeout(600); // Animation 0,4 s
         assert.equal(s.anfragen.length, n, 'Zahl der Anfragen');
