@@ -682,8 +682,10 @@ test('Lieferant fehlt an einer Position: die uebrigen Positionen derselben Beste
   assert.deepEqual(r.arten, ['blockiert', 'nachhaken']);
   assert.deepEqual(r.nachlauf, [['verzug', '1071', 'rot']]);
   assert.deepEqual(mitStand([nurLieferantFehlt(), paket], { 1: GELIEFERT }).arten, ['blockiert', 'rausgeben']);
-  // Ein zweiter roter Grund (Artikelnummer fehlt) haelt die Bestellung an wie bisher.
-  assert.deepEqual(mitStand([nurLieferantFehlt(), paket, nichts], { 1: BESTELLT }).arten, ['blockiert']);
+  // Fehlt daneben einer dritten Position die Artikelnummer, laufen die uebrigen ebenfalls weiter (31.12.2026, #3623).
+  assert.deepEqual(mitStand([nurLieferantFehlt(), paket, nichts], { 1: BESTELLT }).arten, ['blockiert', 'nachhaken']);
+  // Ein anderer roter Grund (Beratung ohne Telefonnummer) haelt die Bestellung an wie bisher.
+  assert.deepEqual(mitStand([nurLieferantFehlt(), paket], { 1: BESTELLT }, { extra: { customAttributes: [{ key: 'Beratung', value: 'Ja' }] } }).arten, ['blockiert']);
 });
 
 const quelleOhneLieferant = (route = null) => ({ ...quellvariante, lieferant: { nodes: [] }, metafields: { nodes: route ? [mf('einkauf', 'route', route)] : [] },
@@ -734,8 +736,8 @@ test('Lieferant fehlt: eine laufende Anfrage bleibt neben "Zuerst klären" stehe
 });
 
 test('Lieferant fehlt nur an der Ware: Musterfaelle derselben Bestellung bleiben im Block "Musterautomatik"', () => {
-  const block = (zeilen, musterIndex, quellvarianten) => {
-    const r = mitStand(zeilen, {}, { quellvarianten });
+  const block = (zeilen, musterIndex, quellvarianten, extra = {}) => {
+    const r = mitStand(zeilen, {}, { quellvarianten, extra });
     const id = r.a.positionen[musterIndex].lineItemId;
     // Frischer Klaerfall: noch kein eigenes rotes To-do.
     const bestellzeilen = r.bestellzeilen.map(z => ({ ...z, musterAutomatik: { klaeren: [{ lineItemIds: [id], grund: 'Farbnummer fehlt', seit: HEUTE.toISOString() }] } }));
@@ -745,7 +747,8 @@ test('Lieferant fehlt nur an der Ware: Musterfaelle derselben Bestellung bleiben
   };
   assert.match(block([nurLieferantFehlt(), musterM], 1, [quellvariante]), /Farbnummer fehlt/);
   assert.equal(block([nurLieferantFehlt(), musterM], 1, [quelleOhneLieferant()]), '', 'dem Muster selbst fehlt der Lieferant: steht schon oben');
-  assert.equal(block([nurLieferantFehlt(), musterM, nichts], 1, [quellvariante]), '', 'zweiter roter Grund: ganze Bestellung angehalten, wie bisher');
+  assert.match(block([nurLieferantFehlt(), musterM, nichts], 1, [quellvariante]), /Farbnummer fehlt/, 'Artikelnummer fehlt an anderer Ware: das Muster bleibt im Block');
+  assert.equal(block([nurLieferantFehlt(), musterM], 1, [quellvariante], { customAttributes: [{ key: 'Beratung', value: 'Ja' }] }), '', 'anderer roter Grund: ganze Bestellung angehalten, wie bisher');
 });
 
 test('Lieferant fehlt: Lagerware haelt die Bestellung nicht auf, bestellt wird sie ohnehin nicht', () => {
@@ -860,4 +863,28 @@ test('Verkaufte Restrolle verdeckt die To-dos der uebrigen Positionen nicht mehr
   assert.equal(gemischt.a.ampel, 'gruen');
   assert.deepEqual(gemischt.arten, ['nachhaken'], 'bestellte Ware derselben Bestellung bleibt sichtbar');
   assert.deepEqual(mitStand([restrolle(), paket], {}).arten, ['bestellen'], 'nur die Lieferantenware ist zu bestellen');
+});
+
+// Issue #3623, Entscheidung 31.12.2026: wie beim fehlenden Lieferanten (#3615) haelt eine fehlende Artikelnummer nur
+// noch ihre eigene Position an.
+const ohneNummer = (extra = {}) => zeile({ id: 74, sku: 'TEST-OHNE-ID', title: 'Testteppich ohne Artikelnummer', variantTitle: 'Grau', ...extra });
+
+test('Artikelnummer fehlt: nur diese Position steht unter "Zuerst klären", die uebrigen laufen weiter', () => {
+  assert.deepEqual(mitStand([ohneNummer()], {}).arten, ['blockiert'], 'allein: zuerst klaeren, kein "bestellen"');
+  const bestellt = mitStand([ohneNummer(), paket], { 1: BESTELLT });
+  assert.equal(bestellt.a.ampel, 'rot');
+  assert.deepEqual(bestellt.arten, ['blockiert', 'nachhaken'], 'bestellte Ware derselben Bestellung bleibt sichtbar');
+  assert.deepEqual(mitStand([ohneNummer(), paket], {}).arten, ['bestellen', 'blockiert'], 'die Ware mit Artikelnummer ist zu bestellen');
+  assert.deepEqual(mitStand([ohneNummer(), paket], { 1: GELIEFERT }).arten.filter(a => a !== 'blockiert').length, 1, 'eingetroffene Ware: rausgeben');
+  // Ein anderer roter Grund (Beratung ohne Telefonnummer) haelt weiter die ganze Bestellung an.
+  const beratung = mitStand([ohneNummer(), paket], { 1: BESTELLT }, { extra: { customAttributes: [{ key: 'Beratung', value: 'Ja' }] } });
+  assert.deepEqual(beratung.arten, ['blockiert']);
+});
+
+test('Artikelnummer fehlt an einem Muster: der Block "Musterautomatik" laesst nur dieses Muster weg', () => {
+  const { bestellzeilen, statusAlle, a } = mitStand([musterM, paket], { 1: BESTELLT });
+  assert.deepEqual(a.ohneIdPositionen, [a.positionen[0].lineItemId], 'Vorbedingung: Muster ohne Quellvariante');
+  const todo = leiteTodosAb({ bestellzeilen, statusAlle }, { sicht: 'alles', alle: true, jetzt: HEUTE }).find(t => t.art === 'blockiert');
+  assert.equal(todo.laeuftWeiter, true);
+  assert.deepEqual(todo.musterSchluessel, [`${a.id}::${a.positionen[0].lineItemId}`]);
 });

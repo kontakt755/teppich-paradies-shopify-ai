@@ -401,6 +401,10 @@ const musterSchluesselVon = positionen => positionen.map(x => `${x.z?.orderId}::
 
 /** Fehlt an dieser offenen Position noch der Lieferant? Mit der Sperrliste der Bestellung. */
 const nochOhneLieferant = (z, x) => lieferantNochOffen(x.p, x.eintrag, (z.gesperrteMuster || []).includes(x.p.lineItemId));
+/** Fehlt an dieser offenen, noch nicht bestellten Position die Artikelnummer beim Lieferanten ("ohne Großhändler-ID")? */
+const nochOhneId = (z, a, x) => (a.ohneIdPositionen || []).includes(x.p.lineItemId) && !x.eintrag?.status && !(z.gesperrteMuster || []).includes(x.p.lineItemId);
+/** Steht diese Position selbst unter "Zuerst klären" (Lieferant oder Artikelnummer fehlt)? Nur sie haelt dann an. */
+const nochZuKlaeren = (z, a, x) => nochOhneLieferant(z, x) || nochOhneId(z, a, x);
 
 function ausBestellungen(quellen, k) {
   const todos = [];
@@ -438,17 +442,19 @@ function ausBestellungen(quellen, k) {
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
-      // Fehlt nur an einzelnen Positionen der Lieferant, laufen die uebrigen weiter (Nachhaken, Rausgeben, Bestellen):
-      // sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
-      const laeuftWeiter = Boolean(a.ampelOhneLieferantGrund) && a.ampelOhneLieferantGrund !== 'rot';
+      // Fehlt nur an einzelnen Positionen der Lieferant oder die Artikelnummer, laufen die uebrigen weiter (Nachhaken,
+      // Rausgeben, Bestellen): sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
+      // Fuer die Artikelnummer seit 31.12.2026 (#3623). `ampelOhneIdGrund` ist die Ampel ohne diese beiden Gruende.
+      const nurKlaerGruende = (a.ohneIdPositionen || []).length > 0 || (a.ohneLieferantPositionen || []).length > 0;
+      const laeuftWeiter = nurKlaerGruende && Boolean(a.ampelOhneIdGrund) && a.ampelOhneIdGrund !== 'rot';
       todos.push({
         id: `blockiert:${z.orderId}`, orderIds: [z.orderId], art: 'blockiert', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
         titel: `Zuerst klären: ${z.orderName}`,
         kontext: [kundeVon(z), ...(a.hinweise || []).slice(0, 2).map(k.klartext)].join(' · '),
         knopf: { text: 'Klären', href: vorgangsLink('einkauf', { auftrag: z.orderId }) },
-        // Dann steht dieses To-do auch nur fuer die Muster ohne Lieferant - die uebrigen Musterfaelle der Bestellung
+        // Dann steht dieses To-do auch nur fuer die Muster ohne Lieferant oder Artikelnummer - die uebrigen Musterfaelle der Bestellung
         // bleiben im Block "Musterautomatik" (ansichten/heute/probleme.mjs rotMuster).
-        ...(laeuftWeiter ? { laeuftWeiter, musterSchluessel: musterSchluesselVon(offen.filter(x => x.p.istMuster && nochOhneLieferant(z, x)).map(x => ({ ...x, z }))) } : {}),
+        ...(laeuftWeiter ? { laeuftWeiter, musterSchluessel: musterSchluesselVon(offen.filter(x => x.p.istMuster && nochZuKlaeren(z, a, x)).map(x => ({ ...x, z }))) } : {}),
       });
       if (!laeuftWeiter) continue;
     }
@@ -473,7 +479,7 @@ function ausBestellungen(quellen, k) {
       const status = x.eintrag?.status || null;
       const pos = { ...x, z, seitBestellung };
       // Steht unter "Zuerst klären". Laeuft fuer die Ware schon eine Anfrage, bleibt die Erinnerung daran zusaetzlich stehen.
-      if (nochOhneLieferant(z, x)) {
+      if (nochZuKlaeren(z, a, x)) {
         if (!x.p.istMuster && x.eintrag?.beschaffung?.anfrage) sammle(angefragt, z.orderId, pos);
         continue;
       }
