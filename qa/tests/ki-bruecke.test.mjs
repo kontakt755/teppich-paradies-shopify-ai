@@ -54,6 +54,17 @@ test('Warteschlange: privater Ordner wird angelegt, ein offener abgewiesen', () 
   assert.equal(warteschlange({ TP_KI_BRUECKE_DIR: '/x' }), '/x');
 });
 
+test('durchlauf: ein weggeraeumter Ordner wird neu angelegt, ein offener weiter abgewiesen', () => {
+  const t = tmp();
+  const dir = path.join(t, 'q'); warteschlangeSichern(dir);
+  const register = path.join(t, 'reg'); fs.mkdirSync(register);
+  fs.rmdirSync(dir);
+  durchlauf(dir, { wurzel: t, register });
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  fs.chmodSync(dir, 0o755);
+  assert.throws(() => durchlauf(dir, { wurzel: t, register }), /privater Ordner/);
+});
+
 // Attrappe fuer ki-austausch.mjs: nimmt Argumente und stdin, gibt eine Auftrags-ID aus
 function attrappe(ordner, { exit = 0, ausgabe = ID } = {}) {
   const f = path.join(ordner, 'attrappe.mjs');

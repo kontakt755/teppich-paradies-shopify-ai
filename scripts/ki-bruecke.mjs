@@ -112,6 +112,7 @@ function registerOrdner(wurzel) {
 
 /** Ein Durchlauf: neue Auftragsdateien annehmen, beendete Auftraege zurueckmelden. Reine Dateiarbeit plus ein spawn je Auftrag. */
 export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdner(wurzel), node = process.execPath, skript = path.join(wurzel, 'scripts', 'ki-austausch.mjs') } = {}) {
+  warteschlangeSichern(dir); // macOS raeumt /tmp nach einigen Tagen auf; ohne Ordner nahm der Dienst bis zum Absturz nichts an (26. und 31.12.2026)
   for (const f of fs.readdirSync(dir).filter((n) => /^[a-z0-9_-]{1,60}\.auftrag$/.test(n))) {
     const job = f.slice(0, -'.auftrag'.length);
     const pfad = path.join(dir, f);
