@@ -5,8 +5,27 @@ import { $, esc, fmtDate, toast } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
 import { navigate } from '../../kern/router.mjs';
 import { render } from '../../kern/render.mjs';
+import { neueKennung } from '../../lib/druckliste.mjs';
 import { kunden } from '../kunden/gemeinsam.mjs';
 import { org, ORG_STATUS_LABEL, ORG_PRIO_WAHL, orgFrisch } from './gemeinsam.mjs';
+
+/**
+ * Speichern, dessen Erfolg noch nicht bestaetigt ist: Inhalt -> Kennung. Dieselbe Eingabe noch einmal abgeschickt
+ * (Antwort verloren, Dialog zu und neu getippt) traegt dieselbe Kennung, und der Server legt nichts doppelt an.
+ * Nach Erfolg oder 10 Minuten ist derselbe Text wieder eine neue Aufgabe. `stelle` trennt gleiche Zeilen einer Liste.
+ */
+const offeneVersuche = new Map();
+const VERSUCH_GILT_MS = 10 * 60_000;
+function mitKennung(eintrag, stelle = 0) {
+  const inhalt = JSON.stringify([stelle, eintrag]);
+  const alt = offeneVersuche.get(inhalt);
+  const vorgangId = alt && Date.now() - alt.zeit <= VERSUCH_GILT_MS ? alt.vorgangId : neueKennung();
+  offeneVersuche.set(inhalt, { vorgangId, zeit: Date.now() });
+  return { ...eintrag, vorgangId };
+}
+function versuchBestaetigt(eintraege) {
+  for (const [inhalt, v] of offeneVersuche) if (eintraege.some(e => e.vorgangId === v.vorgangId)) offeneVersuche.delete(inhalt);
+}
 
 /**
  * Der Stand als Text: was schon offen ist, damit ChatGPT nicht dieselben
@@ -89,10 +108,12 @@ export function openOrgSchnell(vorbelegt = '', verknuepft = null) {
   const meiner = root.firstElementChild;
   const lebt = () => meiner.isConnected;
   const feld = $('#orgText');
+  org.entwurf = null;   // sonst bekaeme die neue Aufgabe den Titel einer abgebrochenen Eingabe
   feld.focus();
   feld.setSelectionRange(feld.value.length, feld.value.length);
 
   let timer;
+  let analyseNr = 0;    // Speichern macht laufende Vorschlaege ungueltig: die Wiederholung schickt denselben Inhalt
   const zeichneVorschlag = () => {
     const v = org.entwurf?.vorschlag;
     const dop = org.entwurf?.doppelgaenger || [];
@@ -136,8 +157,9 @@ export function openOrgSchnell(vorbelegt = '', verknuepft = null) {
     if (!lebt()) return;
     const text = feld.value.trim();
     if (text.length < 4) { org.entwurf = null; zeichneVorschlag(); return; }
+    const nr = ++analyseNr;
     orgSchreiben('/api/org/analyse', { text })
-      .then(d => { org.entwurf = d; zeichneVorschlag(); })
+      .then(d => { if (nr !== analyseNr || !lebt()) return; org.entwurf = d; zeichneVorschlag(); })
       .catch(() => { /* ohne Vorschlag speichern geht trotzdem */ });
   };
   feld.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(analysiere, 350); });
@@ -158,21 +180,29 @@ export function openOrgSchnell(vorbelegt = '', verknuepft = null) {
     };
   };
 
+  let laeuft = false;   // Strg+Enter und "einzelne Aufgaben anlegen" kennen die Sperre des Speichern-Knopfs nicht
   const speichern = async (mehrere = null) => {
+    if (laeuft) return;
+    laeuft = true;
+    clearTimeout(timer); analyseNr += 1;
     const knopf = $('#orgSpeichern');
     if (knopf) { knopf.disabled = true; knopf.textContent = 'Speichere …'; }
     try {
       if (mehrere?.length) {
         const basis = lese();
-        for (const titel of mehrere) await orgSchreiben('/api/org/neu', { ...basis, titel, beschreibung: titel });
+        const eintraege = mehrere.map((titel, i) => mitKennung({ ...basis, titel, beschreibung: titel }, i));
+        for (const eintrag of eintraege) await orgSchreiben('/api/org/neu', eintrag);
+        versuchBestaetigt(eintraege);
         toast(`${mehrere.length} Aufgaben angelegt`);
       } else {
         if (!feld.value.trim()) throw new Error('Bitte etwas eintragen');
-        await orgSchreiben('/api/org/neu', lese());
-        toast('Gespeichert');
+        const eintrag = mitKennung(lese());
+        const r = await orgSchreiben('/api/org/neu', eintrag);
+        versuchBestaetigt([eintrag]);
+        toast(r.wiederholt ? 'War schon gespeichert – nicht doppelt angelegt' : 'Gespeichert');
       }
-      org.entwurf = null;
-      $('#dialogRoot').innerHTML = '';
+      // Kommt die Antwort erst, wenn schon der naechste Dialog offen ist, bleibt der samt Text stehen.
+      if (lebt()) { org.entwurf = null; root.innerHTML = ''; }
       orgFrisch();
       // Wurde die Aufgabe aus einer Kundenakte heraus angelegt, muss deren
       // Notizliste neu geladen werden - sonst steht die frische Notiz erst
@@ -181,6 +211,7 @@ export function openOrgSchnell(vorbelegt = '', verknuepft = null) {
       render();
     } catch (e) {
       toast(`Fehler: ${e.message}`, 'crit');
+      laeuft = false;
       if (knopf) { knopf.disabled = false; knopf.textContent = 'Speichern'; }
     }
   };
@@ -264,18 +295,20 @@ export function openOrgListe() {
     }
     if (e.target.closest('#orgListeSpeichern')) {
       const knopf = $('#orgListeSpeichern');
-      const gewaehlt = vorschlaege.filter((_, i) => root.querySelector(`[data-org-liste-an="${i}"]`)?.checked);
+      const gewaehlt = vorschlaege.map((v, i) => ({ v, i })).filter(({ i }) => root.querySelector(`[data-org-liste-an="${i}"]`)?.checked);
       if (!gewaehlt.length) { toast('Nichts ausgewählt', 'crit'); return; }
       const mir = $('#orgListeMir')?.checked ? (org.liste?.ich || null) : null;
       knopf.disabled = true; knopf.textContent = 'Lege an …';
       try {
-        const r = await orgSchreiben('/api/org/liste-einfuegen', { speichern: true, zeilen: gewaehlt.map(v => ({
+        const zeilen = gewaehlt.map(({ v, i }) => mitKennung({
           typ: v.typ, titel: v.titel, beschreibung: v.beschreibung,
           verantwortlich: v.typ === 'TASK' && mir ? mir : v.verantwortlich,
           bereich: v.bereich, prioritaet: v.prioritaet, faellig: v.faellig, sichtbarkeit: v.sichtbarkeit,
-        })) });
-        toast(`${r.angelegt} ${r.angelegt === 1 ? 'Eintrag' : 'Einträge'} angelegt`);
-        root.innerHTML = '';
+        }, i));
+        const r = await orgSchreiben('/api/org/liste-einfuegen', { speichern: true, zeilen });
+        versuchBestaetigt(zeilen);
+        toast(`${r.angelegt} ${r.angelegt === 1 ? 'Eintrag' : 'Einträge'} angelegt${r.bereits ? `, ${r.bereits} schon gespeichert` : ''}`);
+        if (lebt()) root.innerHTML = '';   // sonst schloesse die spaete Antwort den naechsten Dialog
         orgFrisch(); render();
       } catch (err) {
         toast(`Fehler: ${err.message}`, 'crit');

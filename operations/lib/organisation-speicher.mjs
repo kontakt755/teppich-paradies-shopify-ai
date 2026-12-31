@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { STANDARD_BEREICHE, STATUS, PRIORITAETEN, PRUEFTYPEN, TYPEN, naechsterTermin, faelligeWiederholungen } from './organisation.mjs';
+import { STANDARD_BEREICHE, STATUS, PRIORITAETEN, PRUEFTYPEN, TYPEN, istPerson, naechsterTermin, faelligeWiederholungen } from './organisation.mjs';
 
 export function privatDir() {
   return process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
@@ -110,6 +110,31 @@ export function baueEintrag(roh, { benutzer = null, jetzt = new Date() } = {}) {
     aktualisiertAm: zeit,
     erledigtAm: null,
   };
+}
+
+const KENNUNG = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Neuen Eintrag in den Bestand aufnehmen. `roh.vorgangId` (UUID, vergibt der Dialog) kennzeichnet EIN Speichern:
+ * kommt dieselbe Kennung derselben Person noch einmal (Wiederholung nach verlorener Antwort), gibt es den
+ * vorhandenen Eintrag zurueck statt eines zweiten. Verglichen wird nie der Titel - zwei gleichnamige Aufgaben
+ * sind zwei Aufgaben. Die Kennung einer anderen Person zaehlt nicht, sonst gaebe sie deren private Notiz heraus.
+ */
+export function nimmAuf(daten, roh, { benutzer = null, jetzt = new Date() } = {}) {
+  const eintrag = baueEintrag(roh, { benutzer, jetzt });
+  if (roh.vorgangId !== undefined) {
+    if (!KENNUNG.test(String(roh.vorgangId))) throw new OrganisationFehler('Vorgangskennung ist ungültig');
+    const { id, verlauf, wartetSeit, erstelltAm, aktualisiertAm, ...inhalt } = eintrag;
+    const abdruck = crypto.createHash('sha256').update(JSON.stringify(inhalt)).digest('hex');
+    const vorher = daten.eintraege.find(e => e.vorgang?.id === roh.vorgangId && istPerson(e.besitzer, eintrag.besitzer));
+    if (vorher && vorher.vorgang.abdruck !== abdruck) {
+      throw Object.assign(new OrganisationFehler('Diese Eingabe wurde schon mit anderem Inhalt gespeichert. Bitte neu erfassen.'), { status: 409 });
+    }
+    if (vorher) return { eintrag: vorher, wiederholt: true };
+    eintrag.vorgang = { id: roh.vorgangId, abdruck };
+  }
+  daten.eintraege.push(eintrag);
+  return { eintrag, wiederholt: false };
 }
 
 export function findeEintrag(daten, id) {

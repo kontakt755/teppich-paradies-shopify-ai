@@ -85,7 +85,7 @@ import {
 } from '../operations/lib/organisation.mjs';
 import { analysiere as orgAnalysiere, ausListe as orgAusListe } from '../operations/lib/organisation-analyse.mjs';
 import {
-  lies as orgLies, schreib as orgSchreib, dateiPfad as orgDatei, baueEintrag,
+  lies as orgLies, schreib as orgSchreib, dateiPfad as orgDatei, baueEintrag, nimmAuf,
   findeEintrag, aendere as orgAendere, kommentiere as orgKommentiere,
   speichereAnhang, anhangPfad, ANHANG_TYPEN, OrganisationFehler,
 } from '../operations/lib/organisation-speicher.mjs';
@@ -252,7 +252,7 @@ export function buildComment({ actor, heading, lines = [], text = null }) {
  */
 function mitEingabepruefung(fn) {
   try { return fn(); } catch (e) {
-    if (e instanceof OrganisationFehler) throw new ApiError(400, e.message);
+    if (e instanceof OrganisationFehler) throw new ApiError(e.status || 400, e.message);
     throw e;
   }
 }
@@ -6112,20 +6112,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
 
       const anzulegen = Array.isArray(zeilen) ? zeilen : [];
-      const angelegt = [];
-      for (const roh of anzulegen) {
-        angelegt.push(mitEingabepruefung(() => baueEintrag(roh, { benutzer })));
-      }
-      daten.eintraege.push(...angelegt);
-      if (angelegt.length) orgSchreib(daten, datei);
-      return { ok: true, angelegt: angelegt.length, eintraege: angelegt };
+      const ergebnisse = anzulegen.map(roh => mitEingabepruefung(() => nimmAuf(daten, roh, { benutzer })));
+      const angelegt = ergebnisse.filter(r => !r.wiederholt).length;
+      if (angelegt) orgSchreib(daten, datei);
+      return { ok: true, angelegt, bereits: ergebnisse.length - angelegt, eintraege: ergebnisse.map(r => r.eintrag) };
     },
 
     orgNeu(roh = {}, { benutzer = null } = {}) {
       const datei = this._orgDatei();
       const daten = orgLies(datei);
-      const eintrag = mitEingabepruefung(() => baueEintrag(roh, { benutzer }));
-      daten.eintraege.push(eintrag);
+      const { eintrag, wiederholt } = mitEingabepruefung(() => nimmAuf(daten, roh, { benutzer }));
+      if (wiederholt) return { ok: true, eintrag, wiederholt: true };
       orgSchreib(daten, datei);
       return { ok: true, eintrag };
     },
