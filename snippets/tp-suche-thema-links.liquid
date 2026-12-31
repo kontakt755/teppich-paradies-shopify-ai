@@ -15,7 +15,8 @@
 {%- enddoc -%}
 {%- liquid
   assign tp_stl_durchmesser = ''
-  assign tp_stl_rein = begriff | replace: '-', ' ' | replace: 'ø', ' ø '
+  # "vorwek" (5-mal in 90 Tagen, Suchzahlen 31.12.2026) und "vowerk" sind Tippfehler der Marke
+  assign tp_stl_rein = begriff | replace: '-', ' ' | replace: 'ø', ' ø ' | replace: 'vorwek', 'vorwerk' | replace: 'vowerk', 'vorwerk'
   assign tp_stl_neu = ''
   assign tp_stl_erlaubt = ''
   assign tp_stl_massreste = ''
