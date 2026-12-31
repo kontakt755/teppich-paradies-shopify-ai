@@ -76,8 +76,8 @@ export class AddToCartComponent extends Component {
 
     // Check if adding would exceed max before animating
     const productForm = /** @type {ProductFormComponent | null} */ (this.closest('product-form-component'));
-    // TP: Die neue Variante laedt noch - "hinzugefuegt" erst zeigen, wenn wirklich eingelegt wird.
-    if (productForm?.wartetAufVariante) return;
+    // TP: Der Klick muss noch warten - "hinzugefuegt" erst zeigen, wenn wirklich eingelegt wird.
+    if (productForm?.wartetAufVariante || productForm?.wartetAufVorigen) return;
     const quantitySelector = productForm?.refs.quantitySelector;
     if (quantitySelector?.canAddToCart) {
       const validation = quantitySelector.canAddToCart();
@@ -203,6 +203,12 @@ class ProductFormComponent extends Component {
   /** Laeuft gerade ein Einlegen? */
   #legtEin = false;
 
+  /** @type {FormData | undefined} TP: Angaben des zuletzt gesendeten Einlegens */
+  #gesendet;
+
+  /** @type {string | undefined} TP: Angaben, die der Kunde mit dem wartenden Klick bestaetigt hat */
+  #bestaetigt;
+
   /** @type {boolean} */
   #variantChangeInProgress = false;
 
@@ -319,12 +325,30 @@ class ProductFormComponent extends Component {
       return;
     }
 
+    // TP: Der Klick auf die naechste Auswahl ging sonst an der Sperre gegen Doppelklicks verloren.
+    if (this.wartetAufVorigen) {
+      if (this.#kaufwunsch) return;
+      this.#kaufMerken();
+      this.#wechselFertig(); // wartet, bis der vorige Artikel durch ist
+      return;
+    }
+
     this.#processAddToCart(undefined, undefined, event);
   }
 
   /** TP: Laedt gerade eine andere Variante? */
   get wartetAufVariante() {
     return this.#variantChangeInProgress;
+  }
+
+  /** TP: Ist ein Artikel noch unterwegs und im Formular steht schon etwas anderes? Gleiche Angaben sind ein Doppelklick. */
+  get wartetAufVorigen() {
+    return this.#legtEin && !!this.#gesendet && JSON.stringify([...this.#gesendet]) !== this.#angaben();
+  }
+
+  /** TP: Variante, Menge und Zeilenangaben, wie sie gerade im Formular stehen */
+  #angaben() {
+    return JSON.stringify([...new FormData(this.querySelector('form') ?? undefined)]);
   }
 
   /**
@@ -348,6 +372,7 @@ class ProductFormComponent extends Component {
     if (!this.#kaufwunsch) return;
     clearTimeout(this.#kaufwunsch);
     this.#kaufwunsch = undefined;
+    this.#bestaetigt = undefined;
 
     for (const [knopf, { schrift, vorher }] of this.#knopftexte) {
       knopf.removeAttribute('aria-busy');
@@ -384,6 +409,12 @@ class ProductFormComponent extends Component {
    */
   #wechselFertig() {
     this.#neuLaden = undefined;
+    // Nur eine Warteschleife: Eine aeltere hoebe spaeter die Sperre fuer eine ladende Variante auf.
+    clearTimeout(this.#wechselTimer);
+
+    // Ab hier steht die Auswahl fest. Aendert sie sich beim Warten auf den vorigen Artikel, auch
+    // still durch ein Skript, hat der Kunde sie nicht bestaetigt: Der Klick verfaellt.
+    if (this.#kaufwunsch && (this.#bestaetigt ??= this.#angaben()) !== this.#angaben()) this.#kaufwunschVerwerfen();
 
     // Voriger Artikel noch unterwegs: kurz warten, sonst ginge der Klick verloren.
     if (this.#kaufwunsch && this.#legtEin) {
@@ -518,6 +549,7 @@ class ProductFormComponent extends Component {
 
     // Doppelklick legte zwei Stueck ein: bis zur Antwort kein zweites Einlegen.
     this.#legtEin = true;
+    this.#gesendet = new FormData(form);
     const offline = navigator.onLine === false; // TP: vor dem Senden, danach waere der Ausgang offen
 
     fetch(Theme.routes.cart_add_url, {
@@ -531,6 +563,7 @@ class ProductFormComponent extends Component {
       .then((response) => response.json())
       .then(async (response) => {
         if (response.status) {
+          this.#kaufwunschVerwerfen(); // TP: sonst raeumte der naechste Kauf den Grund gleich wieder weg
           this.dispatchEvent(
             new CartErrorEvent(form.getAttribute('id') || '', response.message, response.description, response.errors)
           );
@@ -764,6 +797,7 @@ class ProductFormComponent extends Component {
    * @param {boolean} offline
    */
   #netzfehlerMelden(error, sourceId, offline) {
+    this.#kaufwunschVerwerfen(); // ein wartender Klick raeumte die Meldung gleich wieder weg
     const t = /** @type {Record<string, string | undefined>} */ (Theme.translations ?? {});
     const meldung =
       (offline && error instanceof TypeError

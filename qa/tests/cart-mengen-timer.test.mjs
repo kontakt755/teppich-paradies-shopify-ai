@@ -26,7 +26,7 @@ function aufbau(keys) {
     classList = { add() {}, remove() {}, toggle() {} };
     contains() { return true; }
     dispatchEvent() {}
-    querySelectorAll() { return []; }
+    querySelectorAll(sel) { return sel === '[ref="cartItemRows[]"]' ? this.refs.cartItemRows : []; }
     querySelector() { return null; }
     replaceChildren() {}
   }

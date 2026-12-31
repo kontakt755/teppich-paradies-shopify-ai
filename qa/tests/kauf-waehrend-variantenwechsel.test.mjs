@@ -87,7 +87,7 @@ for (const [name, typ, executablePath] of BROWSER) {
             const k = route.request().postData();
             gesendet.push(k.startsWith('{') ? JSON.parse(k).items.map((i) => `${i.id} x ${i.quantity} ohne Angaben`).join()
               : `${feld(k, 'id')} x ${feld(k, 'quantity')} ${feld(k, 'properties[Farbnummer]')} ${feld(k, 'properties[_Farbe intern]')}`);
-            await addHalten;
+            if (await addHalten === 'ausfall') return route.abort().catch(() => {});
             return route.fulfill({ json: { id: 1, items: [] } });
           }
           return route.fulfill({ json: { items: [] } });
@@ -293,7 +293,156 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.gesendet, ['180 x 10 N180 I180', '80 x 22 N80 I80']);
     });
 
-    await fall('neue Variante ausverkauft: nichts gesendet, der Knopf sagt es', { ausverkauft: 80 }, async (s) => {
+    // Bis 31.12.2026 zeigte der Knopf hier "hinzugefuegt", gesendet wurde nichts.
+    await fall('voriger Artikel noch unterwegs, neue Variante schon da: der zweite folgt, keiner geht verloren', {}, async (s) => {
+      const addFrei = s.halteAdd();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      await s.waehle(80);
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      await s.kauf.tap();
+      await s.kauf.tap(); // ungeduldig: bleibt ein Kauf
+      await s.ruhe();
+      assert.equal(await s.text('kauf'), WARTET);
+      assert.equal(s.gesendet.length, 1);
+      addFrei();
+      await s.bis(() => s.gesendet.length === 2);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, ['180 x 10 N180 I180', '80 x 22 N80 I80']);
+      assert.equal(await s.text('kauf'), KAUFEN);
+    });
+
+    await fall('voriger Artikel noch unterwegs und scheitert: Meldung bleibt stehen, der zweite wird nicht nachgeschoben', {}, async (s) => {
+      const addFrei = s.halteAdd();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      await s.waehle(80);
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      await s.kauf.tap();
+      addFrei('ausfall');
+      await s.page.locator('.product-form-text__error').waitFor();
+      await s.ruhe();
+      assert.match(await s.fehlertext(), /Warenkorb nach/);
+      assert.equal(s.gesendet.length, 1);
+      assert.equal(await s.text('kauf'), KAUFEN);
+      assert.equal(await s.hinzugefuegt(), null);
+    });
+
+    // Der zweite Klick wartet auf den vorigen Artikel. Aendert sich bis dahin die Auswahl, hat der
+    // Kunde sie nie bestaetigt: Es darf weder die neue noch die alte gekauft werden.
+    const wartenderKlick = async (s) => {
+      const addFrei = s.halteAdd();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      await s.waehle(80);
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      await s.kauf.tap();
+      assert.equal(await s.text('kauf'), WARTET);
+      return addFrei;
+    };
+    // Ohne Mengenhilfe: Sie rechnet bis 500 ms nach dem Wechsel nach und ueberschriebe die gesetzten Mengen.
+    const ERSTER = '180 x 1 N180 I180';
+    const stillGesetzt = (menge) => (s) => s.page.evaluate((m) => { document.querySelector('[name=quantity]').value = m; }, menge);
+    for (const [was, aendern, danach] of [
+      ['Menge getippt, Feld noch offen', async (s) => { await s.page.locator('[name=quantity]').focus(); await s.page.keyboard.type('5'); }],
+      ['Plus getippt', (s) => s.page.locator('[name=plus]').tap(), '80 x 2 N80 I80'],
+      ['ein Skript setzt die Menge ohne Ereignis', stillGesetzt('7'), '80 x 7 N80 I80'],
+      ['ein Skript tauscht die Variante ohne Ereignis', (s) => s.page.evaluate(() => { document.querySelector('[name=id]').value = '100'; }), '100 x 1 N80 I80'],
+      ['andere Variante gewaehlt und geladen', async (s) => { await s.waehle(100); s.antworten(); await s.fertig(100); }, '100 x 1 N100 I100'],
+    ]) {
+      await fall(`Klick wartet auf den vorigen Artikel, dann ${was}: nichts Unbestaetigtes gekauft`, { hilfe: false }, async (s) => {
+        const addFrei = await wartenderKlick(s);
+        await aendern(s);
+        await s.ruhe();
+        assert.notEqual(await s.text('kauf'), WARTET, 'Knopf behauptet noch, es werde eingelegt');
+        addFrei();
+        await s.ruhe();
+        await s.ruhe();
+        assert.deepEqual(s.gesendet, [ERSTER]);
+        if (!danach) return;
+        await s.kauf.tap(); // jetzt bestaetigt
+        await s.bis(() => s.gesendet.length === 2);
+        await s.ruhe();
+        assert.deepEqual(s.gesendet, [ERSTER, danach]);
+      });
+    }
+
+    await fall('Klick wartet auf den vorigen Artikel, andere Variante laedt noch: weder alte noch neue gekauft', { hilfe: false }, async (s) => {
+      const addFrei = await wartenderKlick(s);
+      await s.waehle(100);
+      addFrei();
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER]);
+      s.antworten();
+      await s.fertig(100);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER]);
+    });
+
+    await fall('Klick wartet, Menge geaendert, sofort neu geklickt: nur die neu bestaetigte Menge, einmal', { hilfe: false }, async (s) => {
+      const addFrei = await wartenderKlick(s);
+      await s.page.evaluate(() => { document.querySelector('[name=quantity]').value = '7'; document.querySelector('[name=quantity]').dispatchEvent(new CustomEvent('tp:kauf-eingabe', { bubbles: true })); document.querySelector('#kauf').click(); });
+      await s.ruhe();
+      assert.equal(await s.text('kauf'), WARTET);
+      addFrei();
+      await s.bis(() => s.gesendet.length === 2);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER, '80 x 7 N80 I80']);
+    });
+
+    // Zwei Warteschleifen liefen nebeneinander; die aeltere hob die Sperre fuer die ladende Variante auf.
+    await fall('Klick wartet, geaendert, neu geklickt, andere Variante laedt: der naechste Klick kauft erst nach dem Laden', { hilfe: false }, async (s) => {
+      const addFrei = await wartenderKlick(s);
+      await s.page.evaluate(() => { document.querySelector('[name=quantity]').value = '7'; document.querySelector('[name=quantity]').dispatchEvent(new CustomEvent('tp:kauf-eingabe', { bubbles: true })); document.querySelector('#kauf').click(); });
+      await s.waehle(100);
+      addFrei();
+      await s.ruhe();
+      await s.kauf.tap();
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER], 'alte Variante gekauft, waehrend die neue laedt');
+      s.antworten();
+      await s.bis(() => s.gesendet.length === 2);
+      await s.ruhe();
+      assert.match(s.gesendet[1], /^100 x \d+ N100 I100$/);
+      assert.equal(s.gesendet.length, 2);
+    });
+
+    await fall('Klick im Ladefenster, Variante da, voriger Artikel noch unterwegs, dann Menge still geaendert: nichts Unbestaetigtes', { hilfe: false }, async (s) => {
+      const addFrei = s.halteAdd();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      await s.waehle(80);
+      await s.kauf.tap();
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      await stillGesetzt('7')(s);
+      await s.ruhe();
+      addFrei();
+      await s.ruhe();
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, [ERSTER]);
+    });
+
+    await fall('voriger Artikel noch unterwegs, dieselbe Auswahl noch einmal getippt: bleibt ein Kauf', {}, async (s) => {
+      const addFrei = s.halteAdd();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      await s.kauf.tap();
+      await s.ruhe();
+      addFrei();
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, ['180 x 10 N180 I180']);
+      assert.equal(await s.text('kauf'), KAUFEN);
+    });
+
+    await fall('neue Variante ausverkauft: nichts gesendet, der Knopf sagt es',{ ausverkauft: 80 }, async (s) => {
       await s.waehle(80);
       await s.kauf.tap();
       s.antworten();
