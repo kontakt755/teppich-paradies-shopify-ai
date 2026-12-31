@@ -9,6 +9,10 @@
   Spalten, die ersten beiden Karten ueber je zwei Spalten. Sie stehen im
   ersten Bildschirm und laden deshalb sofort mit hoher Prioritaet (LCP), die
   uebrigen weiter lazy. Das Telefon behaelt den Slider.
+  "Sechs gleich grosse Karten vorne": die ersten sechs Karten stehen als Raster
+  drei mal zwei (Telefon zwei mal drei) direkt unter dem kompakten Hero, damit
+  das ganze Sortiment im ersten Bildschirm steht. Die Ueberschrift bleibt nur
+  fuer Vorlesegeraete, die sichtbare Frage stellt der Hero.
 {%- endcomment -%}
 
 {%- comment -%}
@@ -39,18 +43,18 @@
   </script>
 {%- endunless -%}
 
-<section class="tp-s-sec tp-s-sec--tight tp-kat{% if section.settings.gross_vorne %} tp-kat--gross{% endif %}" id="tp-kategorien" aria-labelledby="tp-kat-h2">
+<section class="tp-s-sec tp-s-sec--tight tp-kat{% if section.settings.sechser %} tp-kat--sechser{% elsif section.settings.gross_vorne %} tp-kat--gross{% endif %}" id="tp-kategorien" aria-labelledby="tp-kat-h2">
   <div class="tp-s-wrap">
     <div class="tp-s-sec-head">
       <div>
-        <h2 id="tp-kat-h2" class="tp-s-h2">{{ section.settings.heading | escape }}</h2>
+        <h2 id="tp-kat-h2" class="{% if section.settings.sechser %}visually-hidden{% else %}tp-s-h2{% endif %}">{{ section.settings.heading | escape }}</h2>
         {%- if section.settings.text != blank -%}<p>{{ section.settings.text | escape }}</p>{%- endif -%}
       </div>
       {%- if section.settings.link_label != blank -%}
         <a class="tp-s-link" href="{{ section.settings.link | default: '/collections/all' }}">{{ section.settings.link_label | escape }}</a>
       {%- endif -%}
     </div>
-    <div class="tp-kat__list{% if section.settings.gross_vorne %} tp-kat__list--gross{% endif %}" id="tp-kat-list" data-anzahl="{{ section.blocks.size }}">
+    <div class="tp-kat__list{% if section.settings.sechser %} tp-kat__list--sechser{% elsif section.settings.gross_vorne %} tp-kat__list--gross{% endif %}" id="tp-kat-list" data-anzahl="{{ section.blocks.size }}">
       {%- liquid
         assign kat_sizes = '(max-width: 389px) 76vw, (max-width: 767px) 68vw, (max-width: 991px) 33vw, (max-width: 1279px) 25vw, 14vw'
         if section.blocks.size >= 9
@@ -60,6 +64,12 @@
           assign kat_sizes = '(max-width: 389px) 76vw, (max-width: 767px) 68vw, (min-width: 1280px) 300px, 24vw'
         endif
         assign kat_sizes_gross = '(max-width: 389px) 76vw, (max-width: 767px) 68vw, (min-width: 1280px) 610px, 48vw'
+        assign kat_vorne = 2
+        if section.settings.sechser
+          assign kat_vorne = 6
+          assign kat_sizes = '(max-width: 767px) 46vw, (min-width: 1280px) 300px, 24vw'
+          assign kat_sizes_gross = '(max-width: 767px) 46vw, (min-width: 1280px) 410px, 32vw'
+        endif
       -%}
       {%- for block in section.blocks -%}
         {%- liquid
@@ -92,7 +102,9 @@
         {%- liquid
           assign kat_alt = img.alt | default: ''
           assign kat_gross = false
-          if section.settings.gross_vorne and forloop.index <= 2
+          if section.settings.sechser and forloop.index <= kat_vorne
+            assign kat_gross = true
+          elsif section.settings.gross_vorne and forloop.index <= kat_vorne
             assign kat_gross = true
           endif
         -%}
@@ -162,6 +174,7 @@
     { "type": "text", "id": "link_label", "label": "Link rechts", "default": "Alle Produkte ansehen" },
     { "type": "url", "id": "link", "label": "Link-Ziel" },
     { "type": "checkbox", "id": "gross_vorne", "label": "Erste zwei Karten gross", "info": "Ab Tablet vier Spalten, die ersten beiden Karten doppelt breit. Fuer den ersten Bildschirm der Startseite.", "default": false },
+    { "type": "checkbox", "id": "sechser", "label": "Sechs gleich grosse Karten vorne", "info": "Geht vor Erste zwei Karten gross. Fuer den kompakten Hero.", "default": false },
     { "type": "checkbox", "id": "erste_kachel_vorrang", "label": "Erste Karte mit Vorrang laden", "info": "Ausschalten, wenn darüber ein Hero mit Bild steht.", "default": true }
   ],
   "blocks": [

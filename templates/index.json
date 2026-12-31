@@ -13,11 +13,11 @@
       "type": "tp-start-hero",
       "settings": {
         "eyebrow": "",
-        "headline": "<p>Teppich nach Maß online bestellen – vom Fachgeschäft in Oranienburg.</p>",
-        "subline": "<p>Zentimetergenau zugeschnitten und eingefasst, deutschlandweit geliefert. Bis zu zwei Muster je Bestellung kostenlos.</p>",
-        "cta1_label": "Teppich nach Maß berechnen",
+        "headline": "<p>Mehr als Teppich: Welchen Boden suchen Sie?</p>",
+        "subline": "<p>Bodenbeläge vom Fachgeschäft in Oranienburg, deutschlandweit geliefert. Bis zu zwei Muster je Bestellung kostenlos.</p>",
+        "cta1_label": "",
         "cta1_link": "shopify://collections/teppich-nach-mass",
-        "cta2_label": "Verlegung anfragen (bis 50 km)",
+        "cta2_label": "",
         "cta2_link": "#tp-anfrage",
         "telefon": "",
         "whatsapp": "",
@@ -27,17 +27,19 @@
         "bild": "shopify://shop_images/teppich-nach-mass-muster-massband-kante.jpg",
         "bild_alt": "Teppichmuster in mehreren Farben neben einem Maßband",
         "bild_caption": "",
-        "layout": "bild"
+        "layout": "kompakt",
+        "bewertung_zeigen": false
       }
     },
     "tp_start_kategorien": {
       "type": "tp-start-kategorien",
       "settings": {
-        "heading": "Womit möchten Sie starten?",
+        "heading": "Bodenarten",
         "text": "",
         "link_label": "",
-        "gross_vorne": true,
-        "erste_kachel_vorrang": false
+        "gross_vorne": false,
+        "erste_kachel_vorrang": true,
+        "sechser": true
       },
       "blocks": {
         "k1": {
@@ -47,7 +49,7 @@
             "bild": "shopify://shop_images/startseite-teppichboden-regal.jpg",
             "titel": "Teppichboden",
             "untertitel": "Velours, Schlinge, Hochflor, Wolle",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -67,8 +69,8 @@
             "collection": "teppichfliesen",
             "bild": "shopify://shop_images/teppichfliesen-arbeitszimmer.jpg",
             "titel": "Teppichfliesen",
-            "untertitel": "Fliesen und Planken, einzeln austauschbar",
-            "zahl_zeigen": true,
+            "untertitel": "Einzeln austauschbar",
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -79,7 +81,7 @@
             "bild": "shopify://shop_images/ratgeber-klick-oder-klebevinyl-titel.png",
             "titel": "Vinylboden",
             "untertitel": "Klick-, Klebe- und Rollenvinyl",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -90,7 +92,7 @@
             "bild": "shopify://shop_images/ribe-eiche-hell-laminat-8mm-raum-2.jpg",
             "titel": "Laminat",
             "untertitel": "Klick-Laminat für Wohnräume",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -101,7 +103,7 @@
             "bild": "shopify://shop_images/valdoro-eiche-natur-geoelt-parkett-landhausdiele-220x20-9-cm-raum-1.jpg",
             "titel": "Parkett",
             "untertitel": "Echtholz, geölt oder lackiert",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -112,7 +114,7 @@
             "bild": "shopify://shop_images/linoleumboden-kueche-salbeigruen.jpg",
             "titel": "Linoleum",
             "untertitel": "Natürlich, strapazierfähig",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -123,7 +125,7 @@
             "bild": "shopify://shop_images/belmora-sockelleiste-profiliert-18x78mm-raum-1.jpg",
             "titel": "Bodenleisten",
             "untertitel": "Passend zu jedem Boden",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -134,7 +136,7 @@
             "bild": "shopify://shop_images/ratgeber-teppichboden-verlegen-titel.png",
             "titel": "Zubehör",
             "untertitel": "Kleber, Profile, Unterlagen",
-            "zahl_zeigen": true,
+            "zahl_zeigen": false,
             "zahl_wort": "Produkte"
           }
         },
@@ -154,11 +156,11 @@
         "kt",
         "k1",
         "k3",
-        "k0",
-        "k2",
         "k7",
         "k8",
         "k4",
+        "k0",
+        "k2",
         "k5",
         "k6"
       ]
@@ -271,8 +273,7 @@
         "t2",
         "t3",
         "t4"
-      ],
-      "disabled": true
+      ]
     },
     "tp_zwei_wege_home": {
       "type": "tp-zwei-wege",
@@ -2011,9 +2012,9 @@
   },
   "order": [
     "tp_start_hero",
-    "tp_zwei_wege_home",
-    "tp_start_trust",
     "tp_start_kategorien",
+    "tp_start_trust",
+    "tp_zwei_wege_home",
     "tp_boden_finder",
     "start_restrollen",
     "tp_angebote_tabs",

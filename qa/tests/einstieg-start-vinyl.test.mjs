@@ -18,18 +18,28 @@ engine.registerFilter('asset_url', (x) => `/assets/${x}`);
 engine.registerFilter('stylesheet_tag', () => '');
 const rendere = (datei, kontext) => engine.parseAndRender(markup(datei), kontext);
 
-test('Startseite: Hero zeigt das Massband-Motiv der Masskategorie und behaelt beide Aktionen', () => {
-  const hero = vorlage('index').sections.tp_start_hero.settings;
-  assert.equal(hero.layout, 'bild');
-  assert.equal(hero.bild, vorlage('collection.teppiche').sections.tp_teppiche_hero.settings.image);
-  assert.ok(hero.bild_alt);
-  assert.equal(hero.cta1_link, 'shopify://collections/teppich-nach-mass');
-  assert.equal(hero.cta2_link, '#tp-anfrage');
+test('Startseite: kompakter Hero, darunter sechs gleich grosse Bodenarten', async () => {
+  const index = vorlage('index');
+  const hero = index.sections.tp_start_hero.settings;
+  assert.equal(hero.layout, 'kompakt');
+  assert.match(hero.subline, /Bodenbeläge/);
   assert.match(hero.subline, /Bis zu zwei Muster je Bestellung kostenlos/);
+  assert.deepEqual(index.order.slice(0, 2), ['tp_start_hero', 'tp_start_kategorien']);
+  const kat = index.sections.tp_start_kategorien;
+  assert.equal(kat.settings.sechser, true);
+  assert.ok(Object.values(kat.blocks).every((b) => b.settings.zahl_zeigen === false), 'Karten ohne Produktzahl');
+  assert.deepEqual(kat.block_order.slice(0, 6).map((b) => kat.blocks[b].settings.collection),
+    ['teppich-nach-mass', 'teppichboden', 'vinylboden-1', 'laminat', 'parkett', 'linoleumboden-1']);
 });
 
-test('Startseite: nur das Hero-Bild laedt mit hoher Prioritaet', () => {
-  assert.equal(vorlage('index').sections.tp_start_kategorien.settings.erste_kachel_vorrang, false);
+test('Startseite: Bewertung steht genau einmal oben, im Trust-Streifen', () => {
+  const s = vorlage('index').sections;
+  assert.equal(s.tp_start_hero.settings.bewertung_zeigen, false);
+  assert.ok(!s.tp_start_trust.disabled);
+});
+
+test('Startseite: nur die erste Karte laedt mit hoher Prioritaet', () => {
+  assert.equal(vorlage('index').sections.tp_start_kategorien.settings.erste_kachel_vorrang, true);
   assert.match(lies('sections/tp-start-kategorien.liquid'), /forloop\.first and section\.settings\.erste_kachel_vorrang/);
 });
 
