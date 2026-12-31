@@ -51,6 +51,13 @@ function moechte(positionen) {
 /** Stufe 3 im Auftragsfluss = "An Kunden raus" (operations/lib/auftragsstatus.mjs, STATUS_ORDER). */
 const STUFE_RAUS = 3;
 const UNVERSANDT = ['UNFULFILLED', 'PARTIALLY_FULFILLED', null];
+/**
+ * Zahlstatus, der als bezahlt zaehlt - dieselbe Regel wie in den To-dos (docs/ai-dashboard/lib/todos.mjs) und in
+ * BEZAHLT_STATUS (einkauf-offen.mjs): auch teilweise erstattet, denn der Kunde hat bezahlt und der Rest ist noch zu
+ * liefern. Bis 30.12.2026 galt hier nur PAID - eine teilweise erstattete Bestellung mit offenem Rest stand unter
+ * Kunden als "Nichts offen", waehrend die To-dos "Ware bestellen" zeigten (Issue #3623).
+ */
+const BEZAHLT = ['PAID', 'PARTIALLY_REFUNDED'];
 
 /**
  * Shopify-Versandstatus nur als Hinweis: im Auftragsfluss ist die Ware schon beim
@@ -95,7 +102,7 @@ function ausZeitleiste(zeile) {
  */
 export function naechsterSchritt(zeile, { jetzt = new Date() } = {}) {
   const alter = tageSeit(zeile.datum, jetzt) ?? 0;
-  const bezahlt = zeile.zahlungsstatus === 'PAID';
+  const bezahlt = BEZAHLT.includes(String(zeile.zahlungsstatus));
   const unversandt = UNVERSANDT.includes(zeile.fulfillmentstatus);
   const offeneArtikel = (zeile.auftrag?.positionen ?? []).filter(p => p.lineItemId);
 
