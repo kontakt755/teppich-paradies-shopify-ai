@@ -113,7 +113,7 @@ test('Restposten ohne gesetztes Kennzeichen: Quellprodukt und Artikelnummer genu
   assert.ok(direktFrist({ ...MUSTER, sku: 'M-TEST-1' }, eintrag('2026-11-02'), j));
 });
 
-test('Erinnerung haengt nur am Schalter, wenn der Versand "vermutlich" festgehalten hat', () => {
+test('Nachgetragener Versand erlaubt eine Erinnerung trotz abgeschalteter Direktmuster', () => {
   const schritte = nach => [{ schritt: 'angefragt', zustand: 'erledigt', am: '2026-11-02T10:00:00Z' }, { schritt: 'raus', zustand: 'offen' },
     { schritt: 'kunde_hat_muster', zustand: 'offen' }, { schritt: 'nachgefasst', zustand: 'erledigt', am: '2026-11-13T10:00:00Z', anzahl: 1, von: 'automatisch', ...nach }, { schritt: 'ergebnis', zustand: 'offen' }];
   const offen = (nach, extra = {}) => musterNachfassen([{ orderId: 'o1', orderName: '#T1', auftragsart: 'muster', email: 'testkunde@example.invalid', verlauf: schritte(nach), ...extra }], { jetzt: um('2026-11-24') }).offen.map(e => e.stufe);
@@ -121,7 +121,20 @@ test('Erinnerung haengt nur am Schalter, wenn der Versand "vermutlich" festgehal
   const ja = { vermutlich: true };
   assert.deepEqual(offen(ja, direkt('2026-11-09')), ['erinnerung'], 'Schalter an');
   assert.deepEqual(offen(ja, direkt(null)), [], 'Schalter aus');
-  assert.deepEqual(offen(ja), [], 'Versand erst spaeter eingetragen: kein Direktmuster mehr, die Mail kam trotzdem aus der Annahme');
+  assert.deepEqual(offen(ja), [], 'ohne Beleg weiterhin gesperrt');
+  const verlauf = schritte(ja);
+  Object.assign(verlauf[1], { zustand: 'erledigt', am: '2026-11-16T10:00:00Z' });
+  const pruefe = tag => musterNachfassen([{ orderId: 'o1', orderName: '#T1', auftragsart: 'muster',
+    email: 'testkunde@example.invalid', verlauf, ...direkt(null) }], { jetzt: um(tag) }).offen;
+  assert.equal(pruefe('2026-11-22').length, 0);
+  assert.deepEqual(pruefe('2026-11-23').map(e => [e.stufe, e.postSeit]), [['erinnerung', verlauf[3].am]]);
+  for (const am of ['ungueltig', '2026-11-30T10:00:00Z', null]) {
+    verlauf[1].am = am;
+    assert.equal(pruefe('2026-11-23').length, 0);
+  }
+  verlauf[1].am = '2026-11-16T10:00:00Z';
+  verlauf[3].anzahl = 2;
+  assert.equal(pruefe('2026-11-24').length, 0);
   assert.deepEqual(offen({}, direkt(null)), ['erinnerung'], 'bestehende Daten ohne das Feld: nie sperren');
   assert.deepEqual(offen({}), ['erinnerung']);
 });
