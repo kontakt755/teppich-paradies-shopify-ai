@@ -2184,7 +2184,9 @@
       gewaehlt = variantVonHorizon(e, d.produkt_id, gewaehlt);
       setTimeout(rechnen, 60);
     });
-    window.addEventListener('popstate', function () { if (massUrlImKorbfenster) { massUrlImKorbfenster = false; eigeneMasseUrl(); rechnen(); return; } gewaehlt = null; if (window.location.href !== massUrlZuletzt) massAusUrl(true); rechnen(); });
+    // Auch ein Sprunglink (#bewertungen) meldet popstate: Unterscheidet sich nur der Anker, bleiben
+    // die Felder stehen - halbe Eingaben, Form ohne Mass und Einstiegsmass stehen nicht in der Adresse.
+    window.addEventListener('popstate', function () { if (massUrlImKorbfenster) { massUrlImKorbfenster = false; eigeneMasseUrl(); rechnen(); return; } gewaehlt = null; if (window.location.href.split('#')[0] !== massUrlZuletzt.split('#')[0]) massAusUrl(true); rechnen(); });
 
     // Nach dem Absenden des Anfrageformulars laedt die Seite neu - die
     // Erfolgs- oder Fehlermeldung steht im Anfragebereich, also dorthin.
