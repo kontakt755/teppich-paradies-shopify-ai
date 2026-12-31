@@ -309,3 +309,31 @@ export function nachziehStand(dir, { jetzt = new Date(), maxStunden = 2, warteMi
   }
   return { status: 'ok', grund: null, ...basis };
 }
+
+/**
+ * Diagnose fuer `--status`, nur aus dem gespeicherten Zustand gelesen: ist der main-Stand gesperrt, warum,
+ * und was ist der naechste zulaessige Schritt? Entscheidet nichts, startet nichts. Ob main inzwischen
+ * weitergezogen ist, weiss sie nicht (kein git fetch): sie gilt fuer den zuletzt gesehenen Stand.
+ * `sperre` ist null, wenn nichts gesperrt ist; eine Sperre fuer einen aelteren main-Stand zaehlt nicht.
+ */
+export function nachziehDiagnose(z = {}, { jetzt = new Date(), zeit = d => d.toISOString() } = {}) {
+  if (!z.stand) return { sperre: null, schritt: 'noch kein Lauf gespeichert' };
+  // Auch bei „wartet“ kann der Stand gesperrt sein (z. B. Rueckweg eines Bibliothekstauschs): die Sperre geht vor.
+  const g = z.stand !== 'aktuell' && z.gesperrt?.main && z.gesperrt.main === z.main ? z.gesperrt : null;
+  if (g) {
+    const commit = 'ein neuer Commit auf main; ein Lauf von Hand hebt die Sperre nicht auf';
+    const ab = Date.parse(g.nachpruefenAb || '');
+    let schritt = commit;
+    if (Number.isFinite(ab)) {
+      const wann = `${jetzt.getTime() < ab ? 'frühestens' : 'fällig seit'} ${zeit(new Date(ab))}`;
+      const last = g.verschoben ? 'wegen Rechnerlast schon einmal verschoben, bei erneut hoher Last entfällt sie' : 'bei hoher Rechnerlast wird sie einmal verschoben';
+      schritt = `eine einmalige Nachprüfung durch den Dienst, ${wann} (${last}; nur bei eingeschaltetem Schalter und sauberem Dienst-Ordner), sonst ${commit}`;
+    } else if (z.nachgeprueft === g.main) {
+      schritt = `${commit} (die einmalige Nachprüfung ist verbraucht${g.verschoben ? ', wegen Rechnerlast entfallen oder abgebrochen' : ''})`;
+    }
+    return { sperre: `main ${g.main} – ${g.grund}`, schritt };
+  }
+  if (z.stand === 'aktuell') return { sperre: null, schritt: 'nichts zu tun' };
+  if (z.stand === 'haengt' && ['arbeitskopie', 'zweig'].includes(z.art)) return { sperre: null, schritt: 'Dienst-Ordner von Hand in Ordnung bringen, der nächste Lauf prüft dann von selbst' };
+  return { sperre: null, schritt: `der nächste Lauf versucht es von selbst${z.getestet?.ok ? ' (Prüfung war schon grün)' : ''}` };
+}

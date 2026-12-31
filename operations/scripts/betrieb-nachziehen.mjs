@@ -6,7 +6,7 @@
  *
  *   npm run -s betrieb:nachziehen              # einmal pruefen und bei Bedarf nachziehen
  *   npm run -s betrieb:nachziehen -- --probe   # pruefen und testen, nichts uebernehmen
- *   npm run -s betrieb:nachziehen -- --status  # letzten Stand anzeigen
+ *   npm run -s betrieb:nachziehen -- --status  # letzter Stand, Sperrgrund, naechster zulaessiger Schritt
  *
  * Laeuft alle 5 Minuten als launchd-Dienst net.teppich-paradies.nachziehen
  * (bash operations/scripts/dienste-einrichten.sh --nur-nachziehen). Ablauf:
@@ -38,7 +38,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  BUENDELN, codexArbeitet, MODULE_NEU, moduleReste, moduleTauschen, nachpruefung, nachziehenBuendeln, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen,
+  BUENDELN, codexArbeitet, MODULE_NEU, moduleReste, moduleTauschen, nachpruefung, nachziehDiagnose, nachziehenBuendeln, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen,
   zustandLesen, zustandNach, zustandSchreiben,
 } from '../lib/betrieb-nachziehen.mjs';
 import { routineLaeuft } from '../lib/routinen.mjs';
@@ -430,10 +430,14 @@ export async function nachziehen({
   }
 }
 
-function statusText(z) {
+export function statusText(z, { jetzt = new Date() } = {}) {
   const zeit = iso => (iso ? new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }) : '–');
+  const d = nachziehDiagnose(z, { jetzt, zeit });
   return [
     `Stand: ${z.stand || 'nie gelaufen'}${z.grund ? ` – ${z.grund}` : ''}`,
+    // Gesperrte Laeufe schreiben nichts: „Zuletzt geprüft“ bleibt dann auf dem Zeitpunkt der Sperre stehen.
+    `Sperre: ${d.sperre ? `${d.sperre} („Zuletzt geprüft“ bleibt währenddessen stehen)` : 'keine'}`,
+    `Nächster Schritt: ${d.schritt}`,
     `Zuletzt geprüft: ${zeit(z.zuletztGeprueft)} · zuletzt übernommen: ${zeit(z.zuletztNachgezogen)}`,
     `Betrieb ${z.betrieb || '–'} · main ${z.main || '–'} · Rückstand ${z.rueckstand ?? '–'}`,
     ...(z.verlauf || []).slice(-5).map(v => `  ${zeit(v.wann)}  ${v.was}`),

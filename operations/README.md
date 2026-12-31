@@ -1732,7 +1732,7 @@ main 15 Minuten ruhig ist, hoechstens 30 Minuten seit dem aeltesten neuen Commit
 zieht `npm run -s betrieb:nachziehen` sofort nach. Reine Theme-Aenderungen warten nicht.
 
 ```
-npm run -s betrieb:nachziehen -- --status   # letzter Stand und Verlauf
+npm run -s betrieb:nachziehen -- --status   # letzter Stand, Sperrgrund, naechster zulaessiger Schritt, Verlauf
 npm run -s betrieb:nachziehen -- --probe    # nur pruefen und testen, nichts uebernehmen
 npm run -s betrieb:nachziehen               # sofort nachziehen (wartet selbst auf Ruhe)
 bash operations/scripts/dienste-einrichten.sh --nur-nachziehen   # Dienst alle 5 Minuten

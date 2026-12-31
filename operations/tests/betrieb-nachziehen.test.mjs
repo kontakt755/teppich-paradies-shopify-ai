@@ -6,10 +6,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   automationLesen, codexArbeitet, letzterLaufmarker, MODULE_HEAD, MODULE_NEU, MODULE_VORHER, moduleReste, moduleTauschen,
-  nachziehenBuendeln, nachziehStand, NEU_PRUEFEN, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen, zustandNach,
+  nachziehDiagnose, nachziehenBuendeln, nachziehStand, NEU_PRUEFEN, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen, zustandNach,
 } from '../lib/betrieb-nachziehen.mjs';
 import { betriebszustand } from '../lib/betriebszustand.mjs';
-import { cli, nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
+import { cli, nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS, statusText, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
 import { nachziehenAktiv } from '../scripts/claude-lauf.mjs';
 import { nimmSperre, sperrPfad } from '../lib/routinen.mjs';
 import { spawnSync } from 'node:child_process';
@@ -642,6 +642,85 @@ test('Nachpruefung: gescheiterter Neustart und Konflikt werden nie wiederholt', 
   assert.equal((await bei(70)).art, 'konflikt');
   assert.equal((await bei(200)).still, true);
   assert.equal(u.probeLaeufe(), 1);
+});
+
+// --- Diagnose fuer --status (#3621): die Aussagen werden am naechsten echten Lauf gemessen -----
+
+test('Diagnose: Zeitlimit sperrt nicht - auch nach ueber einer Stunde prueft der naechste Lauf denselben Stand von selbst', async () => {
+  const { u, bei, zustand } = nachpruefAufbau();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  for (const min of [0, 61]) {
+    const r = await bei(min, { probeZeitlimitMs: 1 });
+    assert.equal(r.stand, 'wartet');
+    assert.match(r.grund, /Zeitlimit/);
+    assert.deepEqual(nachziehDiagnose(zustand()), { sperre: null, schritt: 'der nächste Lauf versucht es von selbst' });
+  }
+  assert.equal(zustand().wartetSeit, new Date(T0).toISOString(), 'die Wartezeit zaehlt ab dem ersten Zeitlimit');
+  assert.equal(nachziehStand(u.privat, { jetzt: new Date(T0 + 62 * 60000) }).status, 'wartet');
+  assert.equal((await bei(66)).nachgezogen, true, 'ohne neuen Commit uebernommen');
+  assert.deepEqual(nachziehDiagnose(zustand()), { sperre: null, schritt: 'nichts zu tun' });
+});
+
+test('Diagnose: Last verhindert die erste Probe nicht; ein roter Test unter Last sperrt wie jede rote Probe', async () => {
+  const { u, bei, zustand } = nachpruefAufbau({ rotBis: 1 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const r = await bei(0, { lastRuhig: () => { throw new Error('vor der ersten Probe wird die Last nicht gefragt'); } });
+  assert.deepEqual([r.stand, r.art, u.probeLaeufe()], ['haengt', 'probe', 1]);
+  const sagt = min => nachziehDiagnose(zustand(), { jetzt: new Date(T0 + min * 60000) });
+  assert.equal(sagt(5).sperre, `main ${r.main} – Prüfung der neuen Version fehlgeschlagen (dashboard:test)`);
+  assert.match(sagt(5).schritt, /Nachprüfung durch den Dienst, frühestens 2026-12-18T05:54:00\.000Z \(bei hoher Rechnerlast wird sie einmal verschoben/);
+  assert.match(sagt(20).schritt, /fällig seit 2026-12-18T05:54/);
+  const last = { lastRuhig: () => false };
+  await bei(20, last);
+  assert.match(sagt(25).schritt, /frühestens 2026-12-18T06:14.*schon einmal verschoben/);
+  await bei(40, last);
+  assert.match(sagt(45).schritt, /^ein neuer Commit auf main.*verbraucht, wegen Rechnerlast entfallen/);
+  assert.equal((await bei(600)).still, true);
+  assert.equal(u.probeLaeufe(), 1);
+});
+
+test('Diagnose: Sperre ohne Folgecommit - weder Zeit noch Lauf oder gruene Probe von Hand heben sie auf, nur ein neuer Commit', async () => {
+  const { u, bei, text, zustand } = nachpruefAufbau({ rotBis: 1, an: false });
+  const vorher = u.kopf();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const rot = await bei(0);
+  const gesperrt = text();
+  // 5 h 41 min wie am 18.12.2026; ab dem zweiten Lauf waere die Probe gruen.
+  for (const min of [5, 341]) assert.equal((await bei(min)).still, true);
+  assert.equal((await bei(342, { probe: true })).stand, 'probe-gruen');
+  assert.equal((await bei(343)).still, true);
+  assert.equal(text(), gesperrt, 'auch die gruene Probe von Hand aendert den Zustand nicht');
+  assert.equal(u.kopf(), vorher);
+  assert.deepEqual(nachziehDiagnose(zustand()), { sperre: `main ${rot.main} – ${rot.grund}`, schritt: 'ein neuer Commit auf main; ein Lauf von Hand hebt die Sperre nicht auf' });
+  assert.match(statusText(zustand()), /^Stand: haengt – Prüfung.*\nSperre: main [0-9a-f]{8} – Prüfung der neuen Version fehlgeschlagen.*\nNächster Schritt: ein neuer Commit auf main/);
+  u.aufMain('docs/ai-dashboard/app.js', 'drei\n');
+  assert.equal((await bei(350)).nachgezogen, true);
+  assert.match(statusText(zustand()), /^Stand: aktuell\nSperre: keine\nNächster Schritt: nichts zu tun\n/);
+});
+
+test('Diagnose: „wartet“ verdeckt keine bestehende Sperre (Bibliothekstausch abgebrochen)', async () => {
+  const { u, bei, zustand } = nachpruefAufbau({ rotBis: 1, an: false });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const rot = await bei(0);
+  for (const d of ['node_modules', MODULE_VORHER]) fs.mkdirSync(path.join(u.betrieb, d));
+  fs.writeFileSync(path.join(u.betrieb, MODULE_HEAD), u.kopf());
+  assert.equal((await bei(5, { ruhe: () => ({ ruhig: false, grund: 'Eingabe' }) })).stand, 'wartet');
+  // Danach laeuft jeder Lauf in die Sperre und schreibt nichts: gespeichert bleibt „wartet“.
+  for (const min of [10, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(zustand().stand, 'wartet');
+  assert.equal(nachziehDiagnose(zustand()).sperre, `main ${rot.main} – ${rot.grund}`);
+});
+
+test('Diagnose: verbrauchte Nachpruefung, Sperre eines aelteren Stands und Handgriffe am Dienst-Ordner', () => {
+  const g = { main: 'aaaa', grund: 'rot' };
+  const d = z => nachziehDiagnose({ main: 'aaaa', ...z });
+  assert.match(d({ stand: 'haengt', art: 'probe', gesperrt: g, nachgeprueft: 'aaaa' }).schritt, /verbraucht\)$/);
+  assert.doesNotMatch(d({ stand: 'haengt', art: 'probe', gesperrt: g, nachgeprueft: 'vorher' }).schritt, /verbraucht/, 'Nachpruefung eines aelteren Stands zaehlt nicht');
+  assert.equal(d({ stand: 'wartet', main: 'bbbb', gesperrt: g }).sperre, null, 'Sperre gilt nur fuer ihren eigenen main-Stand');
+  assert.match(d({ stand: 'wartet', gesperrt: null, getestet: { ok: true } }).schritt, /von selbst \(Prüfung war schon grün\)/);
+  for (const art of ['arbeitskopie', 'zweig']) assert.match(d({ stand: 'haengt', art, gesperrt: null }).schritt, /^Dienst-Ordner von Hand/);
+  assert.match(d({ stand: 'haengt', art: 'fehler', gesperrt: null }).schritt, /^der nächste Lauf/);
+  assert.match(statusText({ version: 1, verlauf: [] }), /^Stand: nie gelaufen\nSperre: keine\nNächster Schritt: noch kein Lauf gespeichert/);
 });
 
 test('Ablauf: antwortet das Dashboard nach dem Update nicht, laeuft wieder der bisherige Stand', async () => {
