@@ -101,6 +101,20 @@ faelle(test, { chromium, webkit }, 'Warenkorb in zwei Tabs', (fall) => {
       assert.deepEqual(s.kasse, ['a=600 k=1000 b=1']);
     });
 
+    fall(`${breite} px, Antwort zu b verloren, Tab 2 aendert c: nur b geht mit, c bleibt neu`, { breite, korb: ZWEI, antworten: [{ art: 'verloren' }] }, async (s, tab1) => {
+      await tab1.plus('b');
+      await tab1.ruhe(1);
+      const tab2 = await s.tab();
+      await tab2.plus('c');
+      await tab2.ruhe(2);
+      assert.equal(s.inhalt(), 'b=2 c=2');
+      await zurueckZuTab1(tab1);
+      await tab1.zurKasse();
+      assert.equal(await tab1.ziel(), 'Kasse');
+      assert.deepEqual(s.formular, [{ 'b:3': 1 }]);
+      assert.deepEqual(s.kasse, ['b=1 c=2']);
+    });
+
     fall(`${breite} px, ein Tab, Menge getippt, ohne dass der Mengenwaehler sie meldet: sie geht mit`, { breite }, async (s, tab1) => {
       await tab1.page.evaluate(() => { document.querySelector('[data-key^="b:"] input').value = '7'; });
       await tab1.zurKasse();
