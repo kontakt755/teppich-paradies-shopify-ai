@@ -79,8 +79,9 @@ for (const [name, typ, echt, start] of BROWSER) {
             return route.fulfill({ json }).catch(() => {});
           }
           if (url.pathname === '/cart' && request.method() === 'POST') {
-            const mengen = [...new URLSearchParams(request.postData() ?? '')].filter(([k]) => k.startsWith('updates')).map(([k, v]) => `${k.slice(8, 9)}=${v}`).join(' ');
-            s.kasse.push(mengen);
+            // In die Kasse geht der gespeicherte Warenkorb, ueberschrieben von mitgeschickten Mengen.
+            const mit = new URLSearchParams(request.postData() ?? '');
+            s.kasse.push(s.korb.map(({ key, menge }) => `${key[0]}=${mit.get(`updates[${key}]`) ?? menge}`).join(' '));
             return html('<h1>Kasse</h1>');
           }
           return html('<h2>Produkt</h2>');

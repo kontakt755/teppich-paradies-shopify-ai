@@ -2,6 +2,8 @@
 
 Ergebnis: **Der Fehler ist da, am Handy (390 px) und am Desktop (1440 px) gleich.** Ein Tab, der im Hintergrund lag, zeigt nach der Rückkehr den alten Warenkorb und schickt ihn mit „Zur Kasse“ ab. Am Shop-Code wurde dafür nichts geändert.
 
+> **Nachtrag 31.12.2026:** Behoben mit der kleinen Fassung aus #3729: „Zur Kasse“ schickt unveränderte Mengen nicht mehr mit. Die Tabelle unten zeigt den Stand davor. Im echten Shop kam 422 nur, wenn der Warenkorb leer war oder zugleich eine andere Menge abwich; fehlte nur eine Zeile, ging es normal zur Kasse.
+
 ## Geprüft
 
 Echte Theme-Skripte und echtes CSS in Chromium, Warenkorb und Kasse simuliert: `qa/tests/warenkorb-zwei-tabs.test.mjs`. Kein echter Kassenstart. Tab 1 ist offen, Tab 2 ändert den Warenkorb, danach „Zur Kasse“ in Tab 1.

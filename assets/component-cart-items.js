@@ -63,6 +63,9 @@ class CartItemsComponent extends Component {
   // TP Netzfehler: Ein Entfernen blieb ohne Antwort, die Zeile kann im Shop schon weg sein.
   #entfernenUngewiss = false;
 
+  // Dasselbe fuer eine Menge: Im Shop kann schon die neue stehen, gezeigt wird die alte.
+  #mengeUngewiss = false;
+
   connectedCallback() {
     super.connectedCallback();
 
@@ -370,7 +373,7 @@ class CartItemsComponent extends Component {
         // Animation die entfernte Zeile loeschen, sonst ginge sie unsichtbar mit zur Kasse.
         await morphSection(this.sectionId, parsedResponseText.sections[this.sectionId], { mode: this.isDrawer ? 'hydration' : 'full' });
         this.#gezeichnet++;
-        this.#entfernenUngewiss = false;
+        this.#entfernenUngewiss = this.#mengeUngewiss = false;
         this.#meldungen.delete(key ?? '');
         this.#meldungenZeigen();
 
@@ -386,6 +389,7 @@ class CartItemsComponent extends Component {
         console.error(error);
         this.#kasseAbbrechen(); // Ausgang unbekannt: nie von selbst zur Kasse
         if (config.rueckweg) this.#entfernenUngewiss = true;
+        else this.#mengeUngewiss = true;
         if (antwortGelesen) return;
         // Nach 20 s ohne Antwort (Chromium TimeoutError, Safari AbortError) kann die Aenderung
         // gespeichert sein: Stand zurueck, aber keine Meldung, die das Gegenteil behauptet.
@@ -546,7 +550,7 @@ class CartItemsComponent extends Component {
         this.#gezeichnet++;
         if (abruf.neu) return;
         this.#veraltet = false;
-        this.#entfernenUngewiss = false;
+        this.#entfernenUngewiss = this.#mengeUngewiss = false;
         this.#meldungenZeigen();
         // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
         if (mengen() !== vorher) this.#kasseAbbrechen();
@@ -790,8 +794,28 @@ class CartItemsComponent extends Component {
       // den Warenkorb normal laden.
       event.preventDefault();
       window.location.assign(Theme.routes.cart_url);
+      return;
     }
+    if (event.target instanceof HTMLFormElement && !this.#mengeUngewiss) this.#ohneMengen(event.target);
   };
+
+  /**
+   * TP zwei Tabs (Issue 3566): Was so dasteht, wie der Shop es gezeichnet hat, ist gespeichert.
+   * Mitgeschickt ueberschriebe es eine neuere Menge aus einem anderen Tab. Weicht ein Feld ab
+   * (getippt, bevor der Mengenwaehler geladen war), geht es weiter mit.
+   * @param {HTMLFormElement} form
+   */
+  #ohneMengen(form) {
+    form.addEventListener(
+      'formdata',
+      ({ formData }) => {
+        for (const feld of form.querySelectorAll('input[name^="updates["]')) {
+          if (feld instanceof HTMLInputElement && feld.value === feld.defaultValue) formData.delete(feld.name);
+        }
+      },
+      { once: true }
+    );
+  }
 
   /** Auch nach "Zurueck" aus der Kasse: Safari zeigt die Seite dann aus dem Speicher. */
   #kasseZuruecksetzen = () => {

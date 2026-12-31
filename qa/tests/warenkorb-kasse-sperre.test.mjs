@@ -87,7 +87,8 @@ async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, zielVe
         return route.fulfill({ json: { items: [], sections: { korb: abschnitt(korb) } } }).catch(() => {});
       }
       if (pathname === '/cart' && request.method() === 'POST') {
-        const felder = Object.fromEntries(new URLSearchParams(request.postData() ?? ''));
+        // In die Kasse geht der gespeicherte Warenkorb, ueberschrieben von mitgeschickten Mengen.
+        const felder = { ...Object.fromEntries(korb.map(({ key, menge }) => [`updates[${key}]`, String(menge)])), ...Object.fromEntries(new URLSearchParams(request.postData() ?? '')) };
         kasse.push({ felder, gespeichert });
         return route.fulfill({ contentType: 'text/html', body: '<h1>Kasse</h1>' });
       }

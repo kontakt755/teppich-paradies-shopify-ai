@@ -101,7 +101,9 @@ for (const [name, typ, executablePath] of BROWSER) {
             return route.fulfill({ json: { items: [], sections: { korb: abschnitt(korb, fenster) } } }).catch(() => {});
           }
           if (url.pathname === '/cart' && request.method() === 'POST') {
-            s.kasse.push([...new URLSearchParams(request.postData() ?? '')].filter(([k]) => k.startsWith('updates')).map(([k, v]) => `${k[8]}=${v}`).join(' '));
+            // In die Kasse geht der gespeicherte Warenkorb, ueberschrieben von mitgeschickten Mengen.
+            const mit = new URLSearchParams(request.postData() ?? '');
+            s.kasse.push(korb.map(({ key, menge }) => `${key[0]}=${mit.get(`updates[${key}]`) ?? menge}`).join(' '));
             return route.fulfill({ contentType: 'text/html', body: '<h1>Kasse</h1>' });
           }
           return route.fulfill({ status: 404, body: '' });
