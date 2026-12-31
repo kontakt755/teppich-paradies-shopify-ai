@@ -12,8 +12,9 @@
  * ruft dieses Skript im Dienst-Checkout auf. Uebernommen wird nur, was
  * automatischUebernehmbar() erlaubt (feste Betreffe der Serviceseiten,
  * Verlegung/Angebot/Beratungstermin von der Produktseite, Mass-Anfragen
- * (Schablone, Skizze, Formen auf Anfrage) aus dem Mass-Konfigurator); dieselbe Mail nie zweimal, eine schon von Hand
- * erfasste Anfrage nicht noch einmal. Die Musterberatung aus dem Warenkorb ("RÜCKRUF – Musterberatung")
+ * (Schablone, Skizze, Formen auf Anfrage) aus dem Mass-Konfigurator); dieselbe Nachricht nie zweimal. Schreibt
+ * derselbe Kunde binnen 7 Tagen noch einmal, ergaenzt das seine unbearbeitete Anfrage zur selben Leistung,
+ * sonst entsteht eine neue. Die Musterberatung aus dem Warenkorb ("RÜCKRUF – Musterberatung")
  * wird seit 2026-11-06 ein Rueckruf in rueckrufe.json (Kunden > Rueckrufe &
  * Beratungen) statt uebersprungen. Die Ausgabe nennt nur Nummern und Gruende,
  * keine Kundendaten.
@@ -28,9 +29,9 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { sammle } from '../lib/belege-holen.mjs';
 import { SUCHEN_SERVICE } from '../lib/postfach-vorpruefung.mjs';
 import {
-  serviceanfragenPfad, postfachPfad, leseAlle, anlegen, aehnlicheAnfrage, leseGeprueft, schreibeGeprueft, ServiceanfrageFehler, ServiceanfragenGesperrt,
+  serviceanfragenPfad, postfachPfad, leseAlle, anlegen, aehnlicheAnfragen, schonErfasst, mailErgaenzen, mailAbdruck, leseGeprueft, schreibeGeprueft, ServiceanfrageFehler, ServiceanfragenGesperrt,
 } from '../lib/serviceanfragen.mjs';
-import { rueckrufePfad, rueckrufAusMailAnlegen, RueckrufFehler } from '../lib/rueckrufe.mjs';
+import { rueckrufePfad, rueckrufAusMailAnlegen, RueckrufFehler, RueckrufeGesperrt } from '../lib/rueckrufe.mjs';
 import { ausFormularMail, automatischUebernehmbar, rueckrufAusMail } from '../../docs/ai-dashboard/lib/serviceanfragen.mjs';
 
 export const AKTEUR = 'Postfach (automatisch)';
@@ -45,7 +46,7 @@ export function berlinerTag(iso) {
 
 export function bekannt({ privatDir } = {}) {
   const ids = new Set(Object.keys(leseGeprueft(postfachPfad(privatDir))));
-  for (const e of leseAlle(serviceanfragenPfad(privatDir))) if (e.mailId) ids.add(e.mailId);
+  for (const e of leseAlle(serviceanfragenPfad(privatDir))) for (const id of [e.mailId, ...(e.weitereMailIds || [])]) if (id) ids.add(id);
   return { mailIds: [...ids].sort() };
 }
 
@@ -62,7 +63,7 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date() } = {}) {
       ergebnis.uebersprungen.push({ mailId, grund });
     };
     if (geprueft[mailId]) continue;
-    if (leseAlle(datei).some(e => e.mailId === mailId)) continue;
+    if (leseAlle(datei).some(e => e.mailId === mailId || (e.weitereMailIds || []).includes(mailId))) continue;
     if (!ABSENDER.test(String(m.von || ''))) { merke('Absender ist nicht das Shopify-Kontaktformular'); continue; }
     const gelesen = ausFormularMail(`${m.betreff || ''}\n\n${m.text || ''}`);
     // Musterberatung im Warenkorb: der Kunde will angerufen werden. Das ist ein Rueckruf
@@ -77,6 +78,8 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date() } = {}) {
         else if (!doppelt) ergebnis.rueckrufe.push({ mailId });
       } catch (e) {
         if (e instanceof RueckrufFehler) { merke(e.message); continue; }
+        // Gerade gesperrt: nicht als geprueft merken - der naechste Lauf holt die Mail wieder.
+        if (e instanceof RueckrufeGesperrt) { ergebnis.uebersprungen.push({ mailId, grund: e.message }); continue; }
         throw e;
       }
       continue;
@@ -84,11 +87,19 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date() } = {}) {
     const pruefung = automatischUebernehmbar(gelesen);
     if (!pruefung.ok) { merke(pruefung.grund); continue; }
     const felder = { ...gelesen.felder, datum: gelesen.felder.datum || (berlinerTag(m.datum || jetzt) || berlinerTag(jetzt)), mailId, status: 'neu' };
-    const schon = aehnlicheAnfrage(leseAlle(datei), felder);
+    const vomKunden = aehnlicheAnfragen(leseAlle(datei), felder);
+    const schon = schonErfasst(vomKunden, felder, geprueft);
     if (schon) { merke(`schon erfasst als ${schon.id}`); continue; }
+    const abdruck = mailAbdruck(felder);
     try {
+      const offen = vomKunden.find(e => e.status === 'neu' && e.leistung === felder.leistung);
+      if (offen && mailErgaenzen(datei, offen.id, felder, { actor: AKTEUR, jetzt })) {
+        merke(`schon erfasst als ${offen.id}, Nachricht ergänzt`);
+        geprueft[mailId].abdruck = abdruck;
+        continue;
+      }
       const { eintrag } = anlegen(datei, felder, { actor: AKTEUR, jetzt });
-      geprueft[mailId] = { am: jetzt.toISOString(), ergebnis: `angelegt ${eintrag.id}` };
+      geprueft[mailId] = { am: jetzt.toISOString(), ergebnis: `angelegt ${eintrag.id}`, abdruck };
       ergebnis.angelegt.push({ id: eintrag.id, mailId, leistung: eintrag.leistung, quelle: eintrag.quelle });
     } catch (e) {
       // Pruefungsfehler (z. B. keine Kontaktangabe): einmal merken, nicht jeden Lauf neu.
