@@ -1,0 +1,419 @@
+/* tp-lux-ratgeber.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Seitentyp: Ratgeber (article, blog)
+   Geladen in layout/theme.liquid nach tp-luxus.css (global).
+   Regeln: nur Tokens var(--tp-...) aus snippets/tp-gestaltung.liquid,
+   Schrift nur var(--tp-fs-*), keine festen Farben/Radien, keine Schatten.
+   Konventionen: scratchpad/entwurf/FUNDAMENT.md
+
+   Nur Gestaltung: Ueberschriften, Sprunganker, Inhaltsverzeichnis, JSON-LD,
+   Linktexte und Rechner bleiben unveraendert.
+
+   Gliederung
+   1  Flach: Radien, Schatten
+   2  Kopf: Rubrik, grosse Serif-H1, Meta, Brotkrumen einzeilig
+   3  Lesespalte und Fliesstext
+   4  Kaesten im Artikel (Kurzantwort, Fakten, Material, Tipp, Achtung, Schritte)
+   5  Inhaltsverzeichnis
+   6  Weiterfuehrend (Passend dazu, Naechster Artikel, Verwandt, Firma)
+   7  Artikelkarten (Hub und Verwandt), Themenliste, Seitenzahlen
+   8  Telefon
+*/
+
+/* ---------- 1  Flach ---------- */
+html body main *:not(input):not(select):not(textarea):not(button):not(.button):not(.tp-s-btn):not(.tp-rg-firma__bild) {
+  border-radius: var(--tp-r-karte) !important;
+}
+html body main :is(button, .button, .tp-s-btn) {
+  border-radius: var(--tp-r-knopf) !important;
+}
+html body main *:not(:focus-visible) {
+  box-shadow: none !important;
+}
+
+/* ---------- 2  Kopf ---------- */
+html body main .tp-rg-kopf {
+  margin: var(--tp-abstand-6) 0 var(--tp-abstand-7);
+}
+html body main :is(.tp-rg-kopf__art, .tp-rg-kurz__label) {
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main :is(.tp-rg-kopf__h1, .tp-rg-hub__h1, .main-blog h1, .blog-post h1, h1) {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-3xl);
+  line-height: 1.04;
+  letter-spacing: var(--tp-lauf-serif);
+  text-wrap: balance;
+  color: var(--tp-ink);
+}
+html body main .tp-rg-kopf__meta {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+}
+
+/* Brotkrumen: eine Textzeile, nie umbrechen (lange Artikeltitel kuerzen) */
+html body :is(.tp-rg-crumb, .tp-bc) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--tp-fs-xs);
+  color: var(--tp-muted);
+}
+html body :is(.tp-rg-crumb__liste, .tp-bc ol, .tp-bc ul) {
+  flex-wrap: nowrap !important;
+  overflow: hidden;
+  white-space: nowrap;
+}
+html body :is(.tp-rg-crumb__liste, .tp-bc ol, .tp-bc ul) > li {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+html body :is(.tp-rg-crumb__liste, .tp-bc ol, .tp-bc ul) > li:last-child {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body .tp-rg-crumb a {
+  color: var(--tp-muted);
+  text-decoration: none;
+}
+html body .tp-rg-crumb a:hover {
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 3  Lesespalte ---------- */
+/* rund 65 Zeichen bei 18 px Grundschrift */
+html body main .tp-rg-spalte {
+  max-width: 680px;
+}
+html body main .tp-rg-artikel {
+  color: var(--tp-ink-2);
+}
+html body main .tp-rg-body {
+  line-height: 1.75;
+  color: var(--tp-ink-2);
+}
+html body main .tp-rg-body :is(h2, h3) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  color: var(--tp-ink);
+}
+html body main .tp-rg-body h2 {
+  margin: 2.2em 0 0.55em;
+  line-height: 1.15;
+}
+html body main .tp-rg-body h3 {
+  line-height: 1.25;
+}
+html body main .tp-rg-body h4 {
+  font-weight: 500;
+}
+html body main .tp-rg-body strong {
+  font-weight: 500;
+}
+html body main .tp-rg-body a {
+  text-decoration-thickness: 1px;
+}
+html body main .tp-rg-body ol > li::marker {
+  font-weight: 500;
+}
+html body main .tp-rg-body blockquote {
+  border-left: 1px solid var(--tp-akzent);
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  line-height: 1.45;
+}
+html body main .tp-rg-body :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  padding-left: 0;
+}
+html body main .tp-rg-body th {
+  background: transparent;
+  font-weight: 500;
+  border-bottom-color: var(--tp-ink);
+}
+html body main .tp-rg-body hr {
+  border-top-color: var(--tp-linie);
+}
+
+/* ---------- 4  Kaesten im Artikel ---------- */
+/* Kurzantwort: Flaeche, feine Akzentlinie statt dicker Balken */
+html body main .tp-rg-kurz {
+  background: var(--tp-flaeche-2);
+  border-left: 1px solid var(--tp-ink);
+  padding: var(--tp-abstand-5) var(--tp-abstand-6);
+}
+html body main .tp-rg-kurz__text {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  line-height: 1.5;
+}
+/* Fakten: Linienraster statt Kacheln */
+html body main .tp-rg-fakten {
+  gap: 0;
+  border-top: 1px solid var(--tp-linie);
+}
+html body main .tp-rg-fakten__punkt {
+  background: transparent;
+  border-bottom: 1px solid var(--tp-linie);
+  padding: var(--tp-abstand-4) var(--tp-abstand-4) var(--tp-abstand-4) 0;
+}
+html body main .tp-rg-fakten__punkt dt {
+  font-weight: 500;
+}
+html body main .tp-rg-fakten__punkt dd {
+  font-weight: 500;
+}
+html body main .tp-rg-material {
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  border-bottom: 1px solid var(--tp-linie);
+  padding-inline: 0;
+}
+html body main :is(.tp-rg-material__titel, .tp-rg-firma__titel) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+}
+html body main .tp-rg-material__liste li::before {
+  border-color: var(--tp-ink);
+  border-width: 0 0 1px 1px;
+}
+/* Tipp / Achtung / Praxis / Warnung: ruhige Flaeche, keine Kreise */
+html body main :is(.tp-rg-tipp, .tp-rg-achtung, .tp-rg-body aside.tp-rg-praxis, .tp-rg-body aside.tp-rg-warnung) {
+  background: var(--tp-flaeche-2) !important;
+  border: 0;
+  border-left: 1px solid var(--tp-ink);
+}
+html body main .tp-rg-achtung,
+html body main .tp-rg-body aside.tp-rg-warnung {
+  border-left-color: var(--tp-akzent);
+}
+html body main :is(.tp-rg-tipp, .tp-rg-achtung)::before {
+  background: transparent !important;
+  color: var(--tp-ink) !important;
+  border: 1px solid var(--tp-ink);
+  border-radius: var(--tp-r-karte);
+  font-weight: 500;
+}
+/* Schrittkarten: Linie statt Flaeche, Ziffer als Serif */
+html body main .tp-rg-schritte li {
+  background: transparent;
+  border-top: 1px solid var(--tp-ink);
+  padding-left: 0;
+  padding-right: 0;
+}
+html body main .tp-rg-schritte li::before {
+  left: 0;
+  background: transparent;
+  color: var(--tp-ink);
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg);
+  text-align: left;
+  border-radius: var(--tp-r-karte);
+}
+/* Abnahme 2026-12-18: am Handy steht die Ziffer links neben dem Text - Platz dafuer lassen */
+@media (max-width: 599px) {
+  html body main .tp-rg-schritte li {
+    padding-left: 40px;
+  }
+}
+html body main .tp-rg-vergleich > div {
+  border: 0;
+  border-top: 1px solid var(--tp-ink);
+  padding-inline: 0;
+}
+
+/* Bilder im Artikel: eckig, Bildgrund beim Laden */
+html body main :is(.tp-rg-bild__img, .tp-rg-body img) {
+  background: var(--tp-flaeche-3);
+}
+
+/* Video: Startknopf als Quadrat in Tinte */
+html body main .tp-rg-video__play {
+  background: var(--tp-ink);
+}
+html body main :is(.tp-rg-video__titel, .tp-rg-abschnitt__titel) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+}
+html body main .tp-rg-video__transkript summary {
+  font-weight: 500;
+}
+
+/* ---------- 5  Inhaltsverzeichnis (nur wo vorhanden) ---------- */
+html body main .tp-rg-toc {
+  background: transparent !important;
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  border-bottom: 1px solid var(--tp-linie);
+  padding: var(--tp-abstand-5) 0;
+}
+html body main .tp-rg-toc__titel {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main .tp-rg-toc__liste a {
+  color: var(--tp-ink);
+  text-decoration: none;
+}
+html body main .tp-rg-toc__liste a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 6  Weiterfuehrend ---------- */
+/* Passend dazu: Linienliste mit Pfeil statt Kacheln */
+html body main .tp-rg-passend__cta {
+  gap: 0 var(--tp-abstand-6);
+}
+html body main .tp-rg-cta__link {
+  background: transparent !important;
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  padding-left: 0;
+}
+html body main .tp-rg-cta__link:hover {
+  border-color: var(--tp-ink);
+}
+html body main .tp-rg-cta__titel {
+  font-weight: 500;
+}
+html body main .tp-rg-produkt__link {
+  background: transparent;
+  border: 0;
+}
+html body main .tp-rg-produkt__bild {
+  background: var(--tp-flaeche-3);
+}
+html body main .tp-rg-produkt__titel {
+  padding-inline: 0;
+  font-weight: 500;
+}
+html body main .tp-rg-produkt__mehr {
+  padding-inline: 0;
+}
+html body main .tp-rg-produkt__link:hover .tp-rg-produkt__titel {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Naechster Artikel: Serif-Zeile zwischen Linien */
+html body main .tp-rg-naechster__karte {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--tp-ink);
+  border-bottom: 1px solid var(--tp-linie);
+  padding-left: 0;
+}
+html body main .tp-rg-naechster__titel {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+  line-height: 1.2;
+}
+/* Ueber uns im Artikel: Flaeche ohne Kasten */
+html body main .tp-rg-firma {
+  background: var(--tp-flaeche-2);
+}
+
+/* ---------- 7  Artikelkarten, Themen, Seitenzahlen ---------- */
+html body main .tp-rg-karte {
+  background: transparent !important;
+  border: 0 !important;
+}
+html body main .tp-rg-karte__bild {
+  background: var(--tp-flaeche-3);
+  overflow: hidden;
+}
+html body main .tp-rg-karte__bild img {
+  transition: transform var(--tp-dauer-bild) var(--tp-kurve);
+}
+@media (hover: hover) {
+  html body main .tp-rg-karte:hover .tp-rg-karte__bild img {
+    transform: scale(1.03);
+  }
+  html body main .tp-rg-karte:hover .tp-rg-karte__titel {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+}
+html body main .tp-rg-karte__text {
+  padding-inline: 0 !important;
+}
+html body main .tp-rg-karte__art {
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+  background: transparent;
+  padding: 0;
+}
+html body main .tp-rg-karte__titel {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg);
+  line-height: 1.25;
+  color: var(--tp-ink);
+}
+html body main .tp-rg-karte__auszug {
+  color: var(--tp-muted);
+}
+html body main :is(.tp-rg-gruppe__titel, .tp-rg-verwandt__kopf h2) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+}
+
+/* Themenliste: Textlinks statt Pillen */
+html body main .tp-rg-themen__liste {
+  gap: 0 var(--tp-abstand-6);
+}
+html body main .tp-rg-themen__liste a {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+html body main .tp-rg-themen__liste a[aria-current] {
+  text-decoration-color: var(--tp-ink);
+  font-weight: 500;
+}
+/* Seitenzahlen: Linie unter der aktuellen Seite */
+html body main .tp-rg-seiten a {
+  border: 0;
+}
+html body main .tp-rg-seiten .current {
+  background: transparent;
+  color: var(--tp-ink);
+  border-bottom: 1px solid var(--tp-ink);
+}
+
+/* ---------- 8  Telefon ---------- */
+@media screen and (max-width: 749px) {
+  html body main .tp-rg-kopf {
+    margin: var(--tp-abstand-4) 0 var(--tp-abstand-6);
+  }
+  html body main .tp-rg-kurz {
+    padding: var(--tp-abstand-4) var(--tp-abstand-5);
+  }
+  html body main .tp-rg-naechster__titel {
+    font-size: var(--tp-fs-lg);
+  }
+}

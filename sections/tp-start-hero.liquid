@@ -87,9 +87,11 @@
         {%- endcomment -%}
         {%- assign hero_alt = section.settings.bild.alt | default: section.settings.bild_alt | default: section.settings.bild_caption -%}
         {%- comment -%}
-          sizes folgt dem Raster: mobil volle Breite minus 2x16px Rand, darueber
-          die rechte Spalte (1fr von 2.05fr abzueglich Luecke), gedeckelt durch
-          --tp-container (1240px, ab 1600px 1360px).
+          sizes: Die Luxus-Gestaltung zeigt das Bild ueber die volle Fensterbreite
+          (assets/tp-lux-start.css). Mit der frueheren Spaltenbreite (560px) lud der
+          Desktop ein halb so grosses Bild wie noetig. Zuschnitt 16:9 schon auf dem
+          Server, sonst laedt das Handy das ganze Quadrat (259 KB). Wird die Gestaltungsebene
+          zurueckgenommen, muss hier die Spaltenbreite wieder hinein.
 
           Perf (#662): 700 ergaenzt, weil das die naechste Kandidatengroesse
           nach dem gemessenen Bedarf ist - mobil 380 CSS-px x 1,75 DPR (Lighthouse-
@@ -98,7 +100,7 @@
           Bildschirme/hoehere DPR erreichen weiter 1000-1600, das aendert sich
           nicht - die Liste bekommt nur eine feinere Stufe im mobilen Bereich.
         {%- endcomment -%}
-        {{ section.settings.bild | image_url: width: 1200 | image_tag: loading: 'eager', fetchpriority: 'high', preload: true, widths: '400, 600, 700, 800, 1000, 1200, 1600', sizes: '(max-width: 767px) calc(100vw - 32px), (max-width: 1239px) calc(48vw - 37px), (min-width: 1600px) 620px, 560px', alt: hero_alt, class: 'tp-hero__img' }}
+        {{ section.settings.bild | image_url: width: 2000, height: 1125, crop: 'center' | image_tag: loading: 'eager', fetchpriority: 'high', preload: true, widths: '400, 600, 700, 800, 1000, 1200, 1600, 2000', sizes: '100vw', alt: hero_alt, class: 'tp-hero__img' }}
       {%- else -%}
         <div class="tp-hero__platzhalter">{{ 'image' | placeholder_svg_tag }}</div>
       {%- endif -%}

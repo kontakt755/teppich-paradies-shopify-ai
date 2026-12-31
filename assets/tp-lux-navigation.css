@@ -1,0 +1,660 @@
+/* tp-lux-navigation.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Kopf am Handy, Menue-Schublade, Suche, Cookie-Banner, Ankuendigungsleiste und
+   das Desktop-Mega-Menue. Baut auf tp-luxus.css (Fundament) auf und verfeinert
+   nur die Darstellung: keine Logik, keine Menuestruktur, keine Inhalte.
+
+   Gliederung
+   1  Ankuendigungsleiste (einzeilig, mind. 13 px; Saison-Effekt bleibt)
+   2  Kopf am Handy: Menueknopf, Suchleiste, Kategorien-Auswahl
+   3  Menue-Schublade Hauptebene: grosse Serif-Zeilen mit Linien
+   4  Menue-Schublade Unterebene: Titel, Hauptknopf, Kacheln, Textlinks
+   5  Fuss der Schublade: Muster, Anrufen, WhatsApp
+   6  Such-Overlay (Predictive Search)
+   7  Cookie-Banner: schmale Leiste unten
+   8  Desktop-Mega-Menue: flache Bildkarten, Textlinks
+*/
+
+/* ---------- 1  Ankuendigungsleiste ---------- */
+/* Nur Schrift und Zeilenfuehrung. Hintergrund, Saisonfarbe und Effekte bleiben
+   unangetastet. */
+html body .tp-tb {
+  font-size: calc(var(--tp-fs-xs) + 1px);
+  letter-spacing: 0.02em;
+}
+html body .tp-tb :is(.tp-tb__item, .tp-tb__item > span, .tp-tb__item a) {
+  font-size: inherit;
+  white-space: nowrap;
+}
+@media screen and (max-width: 749px) {
+  html body .tp-tb__list { justify-content: center; }
+  html body .tp-tb__item {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ---------- 2  Kopf am Handy ---------- */
+@media screen and (max-width: 989px) {
+  /* Menueknopf: Symbol mit leiser Beschriftung statt fettem Wort */
+  html body #Details-menu-drawer-container > summary {
+    font-weight: 400;
+    font-size: var(--tp-fs-xs);
+    letter-spacing: 0.04em;
+    color: var(--tp-ink);
+  }
+  html body #Details-menu-drawer-container > summary :is(span, .header-drawer__label) {
+    font-weight: 400;
+  }
+}
+
+/* Suchleiste unter dem Kopf: Papier statt Weiss, eine Linie */
+@media screen and (max-width: 989px) {
+  html body .tp-hs {
+    background: var(--tp-papier);
+    border-bottom: 1px solid var(--tp-linie);
+    box-shadow: none;
+  }
+  html body .tp-hs__input { font-size: var(--tp-fs-md); }
+
+  /* "Kategorien": keine gefuellte Pille, sondern eine Textzeile mit Linie */
+  html body .tp-hs__dd-knopf {
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--tp-linie);
+    border-radius: var(--tp-r-karte);
+    box-shadow: none;
+    min-height: 44px;
+    padding-inline: 0;
+    font-size: var(--tp-fs-sm);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: var(--tp-ink);
+  }
+  html body .tp-hs__dd-knopf svg { width: 14px; height: 14px; opacity: 0.7; }
+  html body .tp-hs__dd[open] .tp-hs__dd-knopf { border-bottom-color: var(--tp-ink); }
+
+  /* Ausgeklappte Kategorien: Liste aus Textlinks mit Linien, volle Breite */
+  html body .tp-hs__dd .tp-hs__chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--tp-abstand-5);
+    background: var(--tp-papier);
+    border: 0;
+    border-radius: var(--tp-r-karte);
+    box-shadow: none;
+    padding: var(--tp-abstand-1) 0 var(--tp-abstand-3);
+  }
+  html body .tp-hs__dd .tp-hs__chip {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--tp-linie);
+    border-radius: var(--tp-r-karte);
+    background: transparent;
+    font-size: var(--tp-fs-sm);
+    font-weight: 400;
+  }
+  html body .tp-hs__dd .tp-hs__chip--rot { color: var(--tp-preis); }
+}
+
+/* ---------- 3  Schublade: Hauptebene ---------- */
+html body .menu-drawer {
+  background: var(--tp-papier);
+  border-right: 1px solid var(--tp-linie);
+}
+html body .menu-drawer .menu-drawer__close-button {
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  box-shadow: none;
+}
+
+html body .menu-drawer .tp-dn {
+  gap: 0;
+  padding: 0 var(--tp-pad) var(--tp-abstand-2);
+}
+
+/* Rubriken: Versalien-Kleintext, gedaempft */
+html body .menu-drawer .tp-dn__label {
+  padding: var(--tp-abstand-6) 0 var(--tp-abstand-3);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+  border-bottom: 1px solid var(--tp-linie);
+}
+html body .menu-drawer .tp-dn__label:first-child { padding-top: var(--tp-abstand-3); }
+
+/* Zeilen: keine Bildchen, keine Flaechen - eine Serif-Zeile je Bereich,
+   darunter der Kurztext, getrennt durch feine Linien */
+html body .menu-drawer .tp-dn-row {
+  gap: var(--tp-abstand-4);
+  border-radius: var(--tp-r-karte);
+  border-bottom: 1px solid var(--tp-linie);
+  padding: var(--tp-abstand-3) 0;
+  transition: background-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .menu-drawer .tp-dn-row:is(:hover, :active) { background: transparent; }
+html body .menu-drawer .tp-dn-row:active .tp-dn-row__title { color: var(--tp-ink-2); }
+html body .menu-drawer .tp-dn-row:is(.is-active, .is-current) { background: transparent; }
+
+html body .menu-drawer .tp-dn-row--top {
+  min-height: 72px;
+}
+html body .menu-drawer .tp-dn-row--top .tp-dn-row__media { display: none; }
+html body .menu-drawer .tp-dn-row--top .tp-dn-row__title {
+  font-family: var(--tp-serif);
+  font-size: calc(var(--tp-fs-lg) + 4px);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: var(--tp-zh-eng);
+}
+html body .menu-drawer .tp-dn-row__title { font-weight: 500; }
+html body .menu-drawer .tp-dn-row__sub {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+  line-height: var(--tp-zh-bedien);
+}
+/* "Sie sind hier": feine Unterstreichung statt rotem Punkt */
+html body .menu-drawer .tp-dn-row.is-active .tp-dn-row__title::after { content: none; }
+html body .menu-drawer .tp-dn-row.is-active .tp-dn-row__title {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+/* Anzahl: leise Zahl, keine Pille */
+html body .menu-drawer :is(.tp-dn-row__count, .tp-nav-link__count) {
+  padding: 0;
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+}
+/* Pfeil: duenn */
+html body .menu-drawer .tp-dn-row__chev {
+  width: 7px;
+  height: 7px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  opacity: 0.55;
+}
+/* Bilder und Symbole, wo sie bleiben (Unterebenen, Fuss): eckig, flach */
+html body .menu-drawer .tp-dn-row__media {
+  border-radius: var(--tp-r-karte);
+  background: var(--tp-flaeche-2);
+}
+html body .menu-drawer .tp-dn-row__initial {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  color: var(--tp-muted);
+}
+
+/* ---------- 4  Schublade: Unterebene ---------- */
+html body .menu-drawer .tp-dn-panel { background: var(--tp-papier); }
+html body .menu-drawer .tp-dn-panel__bar { padding: var(--tp-abstand-1) var(--tp-abstand-2) 0; }
+html body .menu-drawer .tp-dn-back {
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  min-height: 44px;
+}
+html body .menu-drawer .tp-dn-panel__head { padding: var(--tp-abstand-2) var(--tp-pad) var(--tp-abstand-5); }
+html body .menu-drawer .tp-dn-panel__title {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-xl);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.1;
+}
+html body .menu-drawer .tp-dn-panel__body {
+  gap: 0;
+  padding: 0 var(--tp-pad);
+}
+/* "Alle ... ansehen": der eine dunkle Hauptknopf der Ebene, eckig */
+html body .menu-drawer .tp-dn-cta {
+  min-height: var(--tp-knopf-h);
+  margin: 0 0 var(--tp-abstand-3);
+  border-radius: var(--tp-r-knopf);
+  background: var(--tp-ink);
+  color: var(--tp-weiss);
+  font-size: var(--tp-fs-md);
+  font-weight: 500;
+}
+html body .menu-drawer .tp-dn-cta::after {
+  width: 7px;
+  height: 7px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+html body .menu-drawer .tp-dn-cta__count { font-size: var(--tp-fs-sm); }
+
+/* Unterpunkte als Listenzeilen: Bild klein und eckig, Linie darunter */
+html body .menu-drawer .tp-dn-panel .tp-dn-row { min-height: 60px; }
+html body .menu-drawer .tp-dn-panel .tp-dn-row__media { width: 44px; height: 44px; }
+html body .menu-drawer .tp-dn-panel .tp-dn-row__title { font-size: var(--tp-fs-md); font-weight: 400; }
+html body .menu-drawer .tp-dn-list { gap: 0; }
+html body .menu-drawer .tp-dn-list__sub { padding: 0 0 var(--tp-abstand-2) 60px; }
+
+/* Gruppen-Ueberschriften (Nach Art, Preisklasse ...): Versalien-Kleintext */
+html body .menu-drawer .tp-nav-group {
+  margin: var(--tp-abstand-6) 0 0;
+  padding-bottom: var(--tp-abstand-2);
+  border-bottom: 1px solid var(--tp-linie);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+
+/* Kacheln (Hochflor, Velours ...): flaches Foto, Name darunter, kein Rahmen */
+html body .menu-drawer .tp-dn-kacheln {
+  gap: var(--tp-abstand-5) var(--tp-abstand-4);
+  padding: var(--tp-abstand-4) 0 0;
+}
+html body .menu-drawer .tp-dn-kachel {
+  border: 0;
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+html body .menu-drawer .tp-dn-kachel.is-current .tp-dn-kachel__title {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+html body .menu-drawer .tp-dn-kachel__media {
+  border-radius: var(--tp-r-karte);
+  background: var(--tp-flaeche-3);
+}
+html body .menu-drawer .tp-dn-kachel__img { border-radius: var(--tp-r-karte); }
+html body .menu-drawer .tp-dn-kachel__title {
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+}
+html body .menu-drawer .tp-dn-kachel__count {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+}
+
+/* Textlinks und frueher Chips: Listenzeilen mit Linie, 48 px Tippflaeche */
+html body .menu-drawer .tp-nav-links { gap: 0; }
+html body .menu-drawer .tp-nav-link {
+  min-height: 48px;
+  padding: var(--tp-abstand-2) 0;
+  border-radius: var(--tp-r-karte);
+  border-bottom: 1px solid var(--tp-linie);
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+}
+html body .menu-drawer .tp-nav-link:hover { background: transparent; }
+html body .menu-drawer .tp-nav-chips {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+}
+html body .menu-drawer .tp-nav-chips--wisch {
+  overflow: visible;
+  flex-wrap: wrap;
+}
+html body .menu-drawer .tp-nav-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: var(--tp-abstand-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+  color: var(--tp-ink);
+  white-space: normal;
+}
+html body .menu-drawer :is(.tp-nav-chips--weitere, .tp-nav-chips--wisch, .tp-ms-gruppen--drawer) .tp-nav-chip {
+  padding-inline: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  background: transparent;
+}
+@media (hover: hover) {
+  html body .menu-drawer .tp-nav-chip:hover { background: transparent; border-bottom-color: var(--tp-ink); }
+}
+/* Optik-Unterpunkte unter einer Zeile (Vinyl: Holz, Stein, Fischgraet):
+   eine eingerueckte Zeile aus Textlinks statt einzelner Listenzeilen */
+html body .menu-drawer .tp-dn-art-optik { border-bottom: 1px solid var(--tp-linie); }
+html body .menu-drawer .tp-dn-art-optik .tp-nav-chips--art {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--tp-abstand-5);
+  padding: 0 0 var(--tp-abstand-2) 60px;
+}
+html body .menu-drawer .tp-dn-art-optik .tp-nav-chip {
+  width: auto;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-size: var(--tp-fs-sm);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--tp-linie-eingabe);
+}
+html body .menu-drawer .tp-dn-list__item:has(+ .tp-dn-art-optik) .tp-dn-row { border-bottom: 0; }
+html body .menu-drawer .tp-nav-chip.is-current { background: transparent; color: var(--tp-ink); text-decoration: underline; text-underline-offset: 4px; }
+html body .menu-drawer .tp-nav-chip__count { font-size: var(--tp-fs-sm); color: var(--tp-muted); }
+html body .menu-drawer .tp-nav-chip .tp-farbpunkt { border-radius: var(--tp-r-karte); }
+
+/* ---------- 5  Fuss der Schublade ---------- */
+html body .menu-drawer .tp-dn-foot {
+  gap: 0;
+  margin: var(--tp-abstand-6) var(--tp-pad) var(--tp-abstand-6);
+  padding: 0;
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  border-top: 1px solid var(--tp-ink);
+}
+html body .menu-drawer .tp-dn-foot .tp-dn-row { min-height: 64px; }
+html body .menu-drawer .tp-dn-foot .tp-dn-row__media {
+  width: 36px;
+  height: 36px;
+  background: transparent;
+}
+html body .menu-drawer .tp-dn-foot .tp-dn-row__media svg { width: 20px; height: 20px; }
+html body .menu-drawer .tp-dn-foot .tp-dn-row__title { font-size: var(--tp-fs-md); font-weight: 500; }
+html body .menu-drawer .tp-dn-quick {
+  gap: var(--tp-abstand-3);
+  padding: var(--tp-abstand-4) 0 0;
+}
+html body .menu-drawer .tp-dn-quick__btn {
+  min-height: 48px;
+  border: 1px solid var(--tp-ink);
+  border-radius: var(--tp-r-knopf);
+  background: transparent;
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  color: var(--tp-ink);
+}
+html body .menu-drawer :is(.tp-dn-quick__btn--wa svg, .tp-dn-row__media--whatsapp) { color: var(--tp-ink); }
+html body .menu-drawer .tp-dn-quick__btn svg { width: 18px; height: 18px; }
+
+/* ---------- 6  Such-Overlay ---------- */
+html body .search-modal :is(.predictive-search, .predictive-search-form__header, .predictive-search-form__content) {
+  background: var(--tp-papier);
+}
+html body .search-modal .predictive-search-form__header {
+  border-bottom: 0;
+}
+html body .search-modal .predictive-search-form__header-inner {
+  border: 0;
+  border-bottom: 1px solid var(--tp-ink);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  box-shadow: none;
+}
+html body .search-modal .search-input {
+  font-size: var(--tp-fs-md);
+  border-radius: var(--tp-r-karte);
+}
+html body .search-modal .predictive-search__reset-button {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html body .search-modal .predictive-search__close-modal-button {
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--tp-ink);
+}
+
+/* Ergebnisse: Rubrik klein, Zeilen mit Linien, ruhige Gewichte */
+html body .search-modal .search-modal__content .tp-se__h,
+html body .tp-se__h {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body .tp-se__produkt {
+  border-radius: var(--tp-r-karte);
+  border-bottom: 1px solid var(--tp-linie);
+  transition: background-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .tp-se__produkt:is(:hover, [aria-selected='true'], .is-active, :focus-visible) {
+  background: var(--tp-flaeche-2);
+}
+html body .tp-se__bild,
+html body .tp-se__img {
+  border-radius: var(--tp-r-karte);
+}
+html body .tp-se__bild { background: var(--tp-flaeche-3); }
+html body .tp-se__titel {
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  color: var(--tp-ink);
+}
+html body .tp-se__sub { color: var(--tp-muted); }
+html body .tp-se :is(.tp-ab-preis__qualitaet) {
+  font-weight: 400;
+  color: var(--tp-muted);
+}
+html body .tp-se .tp-ab-preis__betrag {
+  font-size: var(--tp-fs-md);
+  font-weight: 500;
+}
+html body .tp-se :is(.tp-ab-preis__inkl, .tp-ab-preis__grund b, .tp-ab-preis__grund strong) { font-weight: 500; }
+html body .tp-se .price { font-weight: 500; }
+
+/* ---------- 7  Cookie-Banner ---------- */
+/* Fundament legt ihn nach unten; hier: Titel klein ueber dem Text, Knoepfe in
+   einer Reihe, mind. 44 px, Gesamthoehe am Handy knapp. */
+html body #shopify-pc__banner .shopify-pc__banner__body {
+  display: block;
+}
+html body #shopify-pc__banner .shopify-pc__banner__body h2 {
+  display: block;
+  font-family: var(--tp-sans) !important;
+  font-size: var(--tp-fs-xs) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted) !important;
+  margin: 0 0 var(--tp-abstand-1) !important;
+}
+html body #shopify-pc__banner .shopify-pc__banner__body p {
+  font-size: calc(var(--tp-fs-xs) + 1px) !important;
+  line-height: 1.45 !important;
+  color: var(--tp-ink) !important;
+}
+html body #shopify-pc__banner .shopify-pc__banner__body a {
+  color: var(--tp-ink) !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html body #shopify-pc__banner .shopify-pc__banner__btns {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: var(--tp-abstand-2) !important;
+  margin-top: var(--tp-abstand-3) !important;
+}
+html body #shopify-pc__banner .shopify-pc__banner__btns button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px !important;
+  margin: 0 !important;
+  font-size: var(--tp-fs-sm) !important;
+  white-space: normal;
+  line-height: 1.2;
+}
+@media screen and (max-width: 749px) {
+  /* Titel am Handy nur fuer Screenreader: spart eine Zeile */
+  html body #shopify-pc__banner .shopify-pc__banner__body h2 {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html body .shopify-pc__banner__dialog {
+    max-height: none !important;
+    padding: var(--tp-abstand-4) var(--tp-pad) calc(var(--tp-abstand-4) + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html body #shopify-pc__banner .shopify-pc__banner__btns .shopify-pc__banner__btn-manage-prefs {
+    flex: 1 1 100%;
+    order: 3;
+    min-height: 44px !important;
+  }
+}
+@media screen and (min-width: 750px) {
+  html body .shopify-pc__banner__dialog { display: flex !important; align-items: center; gap: var(--tp-abstand-6); }
+  html body #shopify-pc__banner .shopify-pc__banner__body { flex: 1 1 auto; }
+  html body #shopify-pc__banner .shopify-pc__banner__btns { flex: 0 0 auto; margin-top: 0 !important; flex-wrap: nowrap; }
+  html body #shopify-pc__banner .shopify-pc__banner__btns button { flex: 0 0 auto; padding-inline: var(--tp-abstand-5) !important; }
+}
+
+/* ---------- 8  Desktop-Mega-Menue ---------- */
+@media screen and (min-width: 750px) {
+  /* Flaeche unter dem offenen Menue: Papier statt Weiss, Linie statt Schatten */
+  html body header-component { --color-submenu: var(--tp-papier); }
+  html body .header__underlay-open::after {
+    box-shadow: none;
+    border-bottom: 1px solid var(--tp-linie);
+  }
+  html body .header-menu .mega-menu__grid {
+    --tp-mega-menu-line: var(--tp-linie);
+    --tp-mm-border: transparent;
+    --tp-mm-border-hover: transparent;
+  }
+  /* Bereichstitel: Serif, ohne Balken */
+  html body .header-menu .mega-menu__intro {
+    border-block-end: 1px solid var(--tp-linie);
+    padding-block-start: var(--tp-abstand-4);
+  }
+  html body .header-menu .mega-menu__intro-title {
+    font-family: var(--tp-serif);
+    font-size: calc(var(--tp-fs-lg) + 4px);
+    font-weight: 400;
+    letter-spacing: var(--tp-lauf-serif);
+  }
+  html body .header-menu .mega-menu__intro-title::before { content: none; display: none; }
+
+  /* Bildkarten: Foto traegt die Karte, Name darunter, kein Rahmen, kein Kasten */
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media {
+    border: 0;
+    border-radius: var(--tp-r-karte);
+    background: transparent;
+    box-shadow: none;
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__media {
+    background: var(--tp-flaeche-3);
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__body {
+    padding: var(--tp-abstand-3) 0 0;
+    gap: 2px;
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__title {
+    font-family: var(--tp-sans);
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--tp-ink);
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__sub {
+    font-size: var(--tp-fs-xs);
+    color: var(--tp-muted);
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__arrow { display: none; }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media:is(:hover, :focus-within) .tp-mm-card__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media > .tp-mm-card__sublist {
+    padding: var(--tp-abstand-2) 0 0;
+    margin: 0;
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__sublink {
+    font-size: var(--tp-fs-sm);
+    border-radius: var(--tp-r-karte);
+    padding-inline: 0;
+    background: transparent;
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__sublink:is(:hover, :focus-visible) {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  html body .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__sublink::before { content: none; }
+
+  /* Textkarten-Rueckfall: ohne Balken und Flaeche */
+  html body .header-menu .mega-menu__column > .tp-mm-card:not(.tp-mm-card--media) {
+    border: 0;
+    border-radius: var(--tp-r-karte);
+    background: transparent;
+    padding-inline: 0;
+  }
+  html body .header-menu .mega-menu__column > .tp-mm-card:not(.tp-mm-card--media) > .tp-mm-card__link {
+    font-weight: 500;
+    border-block-end-color: var(--tp-linie);
+  }
+
+  /* Spalten rechts (Preisklasse, Raum, Marken): Rubrik plus Textlinks */
+  html body .header-menu :is(.tp-ms-gruppe, .tp-lnav, .tp-vnav) .tp-nav-group {
+    font-family: var(--tp-sans);
+    font-size: var(--tp-fs-xs);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--tp-muted);
+  }
+  html body .header-menu .tp-nav-link {
+    font-size: var(--tp-fs-sm);
+    font-weight: 400;
+    color: var(--tp-ink);
+    border-radius: var(--tp-r-karte);
+    background: transparent;
+    text-decoration: none;
+  }
+  html body .header-menu .tp-nav-link:is(:hover, :focus-visible) {
+    background: transparent;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  html body .header-menu :is(.tp-nav-link__count, .tp-nav-chip__count) {
+    background: transparent;
+    color: var(--tp-muted);
+    padding: 0;
+  }
+  html body .header-menu .tp-nav-chip {
+    border: 0;
+    border-bottom: 1px solid var(--tp-linie);
+    border-radius: var(--tp-r-karte);
+    background: transparent;
+    padding-inline: 0;
+    margin-inline-end: var(--tp-abstand-4);
+    font-weight: 400;
+  }
+  html body .header-menu .tp-nav-chip:hover { border-bottom-color: var(--tp-ink); background: transparent; }
+  html body .header-menu .tp-mm-card__icon { border-radius: var(--tp-r-karte); background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .menu-drawer .tp-dn-row,
+  html body .tp-se__produkt { transition: none; }
+}
