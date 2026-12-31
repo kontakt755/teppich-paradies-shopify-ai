@@ -1757,8 +1757,10 @@ Styles `stile/serviceanfragen.css`.
   Übernommen wird nur, was `automatischUebernehmbar()` erlaubt: die festen Betreffe der Serviceseiten
   (`BETREFF_SERVICE`), die drei Produktseiten-Betreffe, die Startseite mit Anliegen
   Verlegen/Aufmaß/Mieterwechsel/Treppe und Maß-Anfragen aus dem Maß-Konfigurator. Eine Mail nie zweimal
-  (`mailId`), eine schon von Hand erfasste Anfrage nicht noch einmal (gleiche E-Mail oder Telefonnummer
-  innerhalb von 7 Tagen). Übersprungene Mails merkt sich `serviceanfragen-postfach.json` (schreibt nur
+  (`mailId`), dieselbe Nachricht mit anderer Kennung auch nicht (`schonErfasst`, Fingerabdruck des Inhalts).
+  **Schreibt derselbe Kunde noch einmal** (gleiche E-Mail oder Telefonnummer innerhalb von 7 Tagen, seit
+  2026-12-31): Ist seine Anfrage zur selben Leistung noch „neu“, kommt der Text an ihre Notiz
+  (`mailErgaenzen`, Kennung unter `weitereMailIds`), sonst entsteht eine eigene Anfrage. Übersprungene Mails merkt sich `serviceanfragen-postfach.json` (schreibt nur
   das Skript; gesichert). Angelegt wird mit Status „neu“ und „Postfach (automatisch)“ als Urheber; die
   Zeile zeigt „aus dem Postfach übernommen“. Ein Test prüft, dass jeder Betreff aus `templates/` in
   der Liste steht oder bewusst ausgenommen ist – eine neue Serviceseite fällt so auf.

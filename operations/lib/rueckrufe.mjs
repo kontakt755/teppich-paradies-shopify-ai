@@ -8,12 +8,14 @@
  * im Warenkorb, ohne Bestellung - der Eintrag traegt dann Name, Telefon und Muster selbst.
  *
  * Gleiche Bauart wie operations/lib/auftragsstatus.mjs: atomares Schreiben
- * (tmp-Datei + rename), "last write wins" je Schluessel.
+ * (tmp-Datei + rename), "last write wins" je Schluessel. Zwei Schreiber (Dashboard-Dienst und
+ * Postfach-Lauf): setzeStatus() und rueckrufAusMailAnlegen() laufen unter der Dateisperre.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { mitDateisperre } from './dateisperre.mjs';
 
 /**
  * "nicht erreicht" ist am Telefon der Normalfall: zweimal geklingelt, niemand
@@ -68,6 +70,11 @@ export function schreibeAlle(file, eintraege) {
 
 export class RueckrufFehler extends Error {}
 
+/** Ein anderer Vorgang schreibt gerade. Bewusst kein RueckrufFehler: der Postfach-Lauf merkt sich den als
+ * "geprueft" - der Rueckrufwunsch ginge verloren, statt beim naechsten Lauf angelegt zu werden. */
+export class RueckrufeGesperrt extends Error {}
+const allein = (file, arbeit) => mitDateisperre(file, arbeit, () => new RueckrufeGesperrt('Die Rückrufe werden gerade geschrieben – bitte gleich noch einmal versuchen.'));
+
 function clip(text, max) {
   const s = String(text ?? '').trim();
   return s.length > max ? s.slice(0, max) : s;
@@ -91,8 +98,8 @@ const NOCH_NICHT_GESPROCHEN = ['offen', 'nicht_erreicht'];
 
 /**
  * Derselbe Kunde hat schon einen offenen Rueckruf aus einer Mail (Doppelklick, zweites Geraet)?
- * Gleiche E-Mail oder Telefonnummer innerhalb von 7 Tagen - dieselbe Regel wie
- * aehnlicheAnfrage() bei den Service-Anfragen (operations/lib/serviceanfragen.mjs).
+ * Gleiche E-Mail oder Telefonnummer innerhalb von 7 Tagen - dieselbe Frist wie
+ * aehnlicheAnfragen() bei den Service-Anfragen (operations/lib/serviceanfragen.mjs).
  */
 export function offenerMailRueckruf(alle, { telefon, email, eingangAm }) {
   const mail = String(email || '').trim().toLowerCase();
@@ -120,7 +127,11 @@ export function offenerMailRueckruf(alle, { telefon, email, eingangAm }) {
  * @param {object} f  Ergebnis von rueckrufAusMail() plus mailId und eingangAm (ISO)
  * @returns {{eintrag: object, doppelt: boolean, zusammengefasst: boolean}}
  */
-export function rueckrufAusMailAnlegen(file, f = {}, { actor, jetzt = new Date() } = {}) {
+export function rueckrufAusMailAnlegen(file, f = {}, opts = {}) {
+  return allein(file, () => mailAnlegen(file, f, opts));
+}
+
+function mailAnlegen(file, f, { actor, jetzt = new Date() }) {
   if (!actor) throw new RueckrufFehler('actor ist Pflicht');
   const key = mailRueckrufSchluessel(f.mailId);
   const mailId = String(f.mailId).slice(0, 100);
@@ -177,7 +188,11 @@ export function rueckrufAusMailAnlegen(file, f = {}, { actor, jetzt = new Date()
  *                            die Bestellung steht damit in der Rueckrufliste, auch ohne Beratungswunsch
  * @param {Date}   [p.jetzt]
  */
-export function setzeStatus(file, { orderId, status, actor, notiz = null, wiedervorlage = null, thema = null, jetzt = new Date() } = {}) {
+export function setzeStatus(file, p = {}) {
+  return allein(file, () => statusSchreiben(file, p));
+}
+
+function statusSchreiben(file, { orderId, status, actor, notiz = null, wiedervorlage = null, thema = null, jetzt = new Date() }) {
   const key = String(orderId ?? '').trim();
   if (!key) throw new RueckrufFehler('orderId ist Pflicht');
   if (!RUECKRUF_STATUS.includes(status)) throw new RueckrufFehler(`Unbekannter Status "${status}"`);

@@ -236,14 +236,21 @@ export function openServiceDialog(id = null) {
     hinweis.textContent = 'Felder gefüllt – bitte kurz prüfen.';
     form.querySelector('.sa-mailimport').open = false;
   });
+  const werte = () => Object.fromEntries(['datum', 'status', 'leistung', 'quelle', 'name', 'telefon', 'email', 'plz', 'herkunft', 'naechsterSchritt', 'notiz']
+    .map(k => [k, (form.elements[k]?.value || '').trim()]));
+  const start = werte();
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
+    const daten = werte();
+    // Bearbeiten: nur die hier geaenderten Felder schicken, samt Stand beim Oeffnen. Ein aelterer Dialog setzte
+    // sonst Status und Notiz zurueck, die ein Kollege inzwischen eingetragen hat.
+    const geaendert = Object.keys(daten).filter(k => daten[k] !== start[k]);
+    if (e && !geaendert.length) { $('#dialogRoot').innerHTML = ''; toast('Nichts geändert'); return; }
+    const nur = quelle => Object.fromEntries(geaendert.map(k => [k, quelle[k]]));
     const knopf = form.querySelector('[type=submit]');
     knopf.disabled = true;
-    const daten = Object.fromEntries(['datum', 'status', 'leistung', 'quelle', 'name', 'telefon', 'email', 'plz', 'herkunft', 'naechsterSchritt', 'notiz']
-      .map(k => [k, (form.elements[k]?.value || '').trim()]));
     try {
-      const j = await orgSchreiben('/api/kunden/serviceanfragen', e ? { id: e.id, ...daten } : daten);
+      const j = await orgSchreiben('/api/kunden/serviceanfragen', e ? { id: e.id, ...nur(daten), vorher: nur(start) } : daten);
       const liste = kunden.serviceanfragen?.eintraege;
       if (liste) {
         const i = liste.findIndex(x => x.id === j.eintrag.id);
@@ -258,6 +265,8 @@ export function openServiceDialog(id = null) {
     } catch (err) {
       toast(`Nicht gespeichert: ${err.message}`, 'crit');
       knopf.disabled = false;
+      // Den neuen Stand gleich holen, damit "neu oeffnen" ihn zeigt.
+      if (err.status === 409) { kunden.serviceanfragenAm = 0; ensureServiceanfragen(); }
     }
   });
 }
