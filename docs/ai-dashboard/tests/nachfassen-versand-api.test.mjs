@@ -866,7 +866,7 @@ test('Normaler Auftrag, Schalter aus: ein spaeter nach hinten gerutschtes Versan
 
 // #3650 Punkt 1: Die Mail ging auf die Annahme raus, dann brach der Lauf vor der Zeitleiste ab. Der naechste Lauf
 // traegt den Schritt nach - mit dem Vermerk aus dem Protokoll, auch wenn die Lage inzwischen anders aussieht
-// (Versand nachgetragen). Ohne den Vermerk ginge spaeter eine Erinnerung raus, als waere der Versand belegt gewesen.
+// (Versand nachgetragen). Antworten seit der ersten Mail muessen auch nach dem Nachtrag zaehlen.
 test('Direktmuster: Lauf bricht nach dem Mailversand ab - der naechste Lauf traegt den Vermerk "vermutlich" nach, ohne zweite Mail', async () => {
   const u = umgebung();
   perMail(u, 2, 3, MO);
@@ -895,6 +895,12 @@ test('Direktmuster: Lauf bricht nach dem Mailversand ab - der naechste Lauf trae
   assert.deepEqual([r2.nachgetragen.map(e => e.orderName), r2.verschickt, r2.fehler], [['#T2'], [], []]);
   assert.equal(mails.length, 1, 'keine zweite Mail');
   const n = u.nachgefasst(ORDER(2));
+  assert.equal(Date.parse(n.am), Date.parse('2026-01-17T10:00:00Z'), 'Mailtag statt Nachtragstag');
   assert.deepEqual([n.zustand, n.von, n.vermutlich], ['erledigt', 'automatisch', true]);
   assert.equal(leseVersand(versandPfad(u.dir)).sendungen.at(-1).status, 'vermerkt');
+  await u.api.einkaufAuftragsstatusSetzen({ aktion: 'schritt', orderId: ORDER(2), schritt: 'zurueck', bezug: 'nachgefasst' }, { name: 'Test', rolle: 'mitarbeiter' });
+  assert.equal(u.nachgefasst(ORDER(2)).zustand, 'offen');
+  const r3 = await u.api.kundenNachfassenSenden({ senden: niemals });
+  assert.equal(r3.nachgetragen.length, 0);
+  assert.ok(r3.uebersprungen.some(e => e.grund === 'Versand bereits vermerkt'));
 });
