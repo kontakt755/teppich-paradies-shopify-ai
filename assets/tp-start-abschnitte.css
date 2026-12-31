@@ -132,6 +132,20 @@
     .tp-kat__t small { font-size: var(--tp-fs-xs); }
     .tp-kat__dots { display: none; }
   }
+  /* Sechs gleich grosse Bodenarten vorne, die uebrigen Karten flacher darunter. */
+  .tp-kat.tp-kat--sechser { padding-top: 8px; }
+  .tp-kat--sechser .tp-s-sec-head { margin: 0; }
+  .tp-kat__list.tp-kat__list--sechser { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .tp-kat__list.tp-kat__list--sechser .tp-kat__card { grid-column: span 3; aspect-ratio: 5 / 2; }
+  .tp-kat__list.tp-kat__list--sechser .tp-kat__card--gross { grid-column: span 4; aspect-ratio: 2 / 1; }
+  @media (max-width: 991px) { .tp-kat__list.tp-kat__list--sechser .tp-kat__card { aspect-ratio: 3 / 2; } }
+  @media (max-width: 767px) {
+    .tp-kat__list.tp-kat__list--sechser { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tp-kat__list.tp-kat__list--sechser .tp-kat__card, .tp-kat__list.tp-kat__list--sechser .tp-kat__card--gross { grid-column: auto; aspect-ratio: 3 / 2; }
+    .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t { left: 10px; right: 10px; bottom: 10px; }
+    .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-md); }
+    .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t small { font-size: var(--tp-fs-xs); }
+  }
   /* w-484: lazy-Bilder warten am Telefon, bis die Seite geladen ist oder bedient wird
      (Skript in sections/tp-start-kategorien.liquid). Karten, Slider und Produktkarten
      halten ihre Hoehe ueber das Seitenverhaeltnis. */

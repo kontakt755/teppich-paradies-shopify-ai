@@ -69,7 +69,7 @@
         {%- if section.settings.whatsapp != blank -%}
           <a href="{{ section.settings.whatsapp }}" rel="noopener" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20l1.3-3.8A8 8 0 1 1 8 19.2z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1a4 4 0 0 1-2-2l1-1-1-2z"/></svg>WhatsApp</a>
         {%- endif -%}
-        {%- if tp_rating_wert != blank -%}
+        {%- if tp_rating_wert != blank and section.settings.bewertung_zeigen != false -%}
           <a class="tp-hero__rating" href="{{ tp_rating_link | default: '#' }}" rel="noopener" target="_blank" title="Google-Bewertungen">
             <span class="tp-hero__stars" aria-hidden="true">★★★★★</span><b>{{ tp_rating_wert | escape }}</b><small>· {{ tp_rating_text | escape }}</small>
           </a>
@@ -126,6 +126,7 @@
     { "type": "text", "id": "telefon", "label": "Telefon", "default": "03301 573 37 20" },
     { "type": "url", "id": "whatsapp", "label": "WhatsApp-Link (wa.me/…)" },
     { "type": "header", "content": "Google-Bewertung (leer = ausgeblendet)" },
+    { "type": "checkbox", "id": "bewertung_zeigen", "label": "Bewertung hier zeigen", "info": "Ausschalten, wenn der Trust-Streifen sie zeigt.", "default": true },
     { "type": "text", "id": "rating_wert", "label": "Wert, z. B. 4,9", "info": "Aus dem Google-Unternehmensprofil abschreiben, nicht schaetzen." },
     { "type": "text", "id": "rating_text", "label": "Text daneben", "default": "Google-Bewertungen" },
     { "type": "url", "id": "rating_link", "label": "Link zum Google-Profil" },
