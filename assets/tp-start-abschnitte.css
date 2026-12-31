@@ -146,7 +146,7 @@
     .tp-kat__list.tp-kat__list--sechser .tp-kat__card, .tp-kat__list.tp-kat__list--sechser .tp-kat__card--gross { grid-column: auto; aspect-ratio: 3 / 2; }
     .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t { left: 10px; right: 10px; bottom: 10px; }
     .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-md); }
-    /* Kleine Karten: Titel und Produktzahl reichen, die Unterzeile stiesse an die Zahl. */
+    /* Kleine Karten: der Titel reicht. */
     .tp-kat__list--sechser .tp-kat__t small { display: none; }
   }
   /* w-484: lazy-Bilder warten am Telefon, bis die Seite geladen ist oder bedient wird

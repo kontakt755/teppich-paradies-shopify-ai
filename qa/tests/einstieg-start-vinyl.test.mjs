@@ -27,8 +27,9 @@ test('Startseite: kompakter Hero, darunter sechs gleich grosse Bodenarten', asyn
   assert.deepEqual(index.order.slice(0, 2), ['tp_start_hero', 'tp_start_kategorien']);
   const kat = index.sections.tp_start_kategorien;
   assert.equal(kat.settings.sechser, true);
+  assert.ok(Object.values(kat.blocks).every((b) => b.settings.zahl_zeigen === false), 'Karten ohne Produktzahl');
   assert.deepEqual(kat.block_order.slice(0, 6).map((b) => kat.blocks[b].settings.collection),
-    ['teppichboden', 'vinylboden-1', 'laminat', 'parkett', 'linoleumboden-1', 'teppich-nach-mass']);
+    ['teppich-nach-mass', 'teppichboden', 'vinylboden-1', 'laminat', 'parkett', 'linoleumboden-1']);
 });
 
 test('Startseite: Bewertung steht genau einmal oben, im Trust-Streifen', () => {
