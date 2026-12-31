@@ -91,12 +91,12 @@
      die erste Karte (Teppichboden) hoch ueber beide Zeilen, die uebrigen quer 5:4.
      Darunter drei mal drei Karten 4:3. Das Telefon behaelt den Slider. */
   @media (min-width: 992px) {
-    .tp-kat__list:not(.tp-kat__list--gross):is([data-anzahl="9"], [data-anzahl="10"]) { grid-template-columns: repeat(5, 1fr); }
-    .tp-kat__list:not(.tp-kat__list--gross):is([data-anzahl="9"], [data-anzahl="10"]) .tp-kat__card { aspect-ratio: 5 / 4; }
-    .tp-kat__list:not(.tp-kat__list--gross)[data-anzahl="9"] .tp-kat__card:first-child { grid-row: span 2; aspect-ratio: auto; }
+    .tp-kat__list:not(.tp-kat__list--gross, .tp-kat__list--sechser):is([data-anzahl="9"], [data-anzahl="10"]) { grid-template-columns: repeat(5, 1fr); }
+    .tp-kat__list:not(.tp-kat__list--gross, .tp-kat__list--sechser):is([data-anzahl="9"], [data-anzahl="10"]) .tp-kat__card { aspect-ratio: 5 / 4; }
+    .tp-kat__list:not(.tp-kat__list--gross, .tp-kat__list--sechser)[data-anzahl="9"] .tp-kat__card:first-child { grid-row: span 2; aspect-ratio: auto; }
   }
   @media (min-width: 768px) and (max-width: 991px) {
-    .tp-kat__list:not(.tp-kat__list--gross):is([data-anzahl="9"], [data-anzahl="10"]) .tp-kat__card { aspect-ratio: 4 / 3; }
+    .tp-kat__list:not(.tp-kat__list--gross, .tp-kat__list--sechser):is([data-anzahl="9"], [data-anzahl="10"]) .tp-kat__card { aspect-ratio: 4 / 3; }
   }
   /* Erste zwei Karten gross: vier Spalten, die grossen ueber je zwei. Bei zehn
      Karten ergibt das eine Reihe gross und zwei Reihen mit je vier Karten. */
@@ -133,7 +133,9 @@
     .tp-kat__dots { display: none; }
   }
   /* Sechs gleich grosse Bodenarten vorne, die uebrigen Karten flacher darunter. */
-  .tp-kat.tp-kat--sechser { padding-top: 8px; }
+  .tp-kat.tp-kat--sechser { padding-top: 16px; }
+  .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-lg); }
+  .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t small { font-size: var(--tp-fs-sm); }
   .tp-kat--sechser .tp-s-sec-head { margin: 0; }
   .tp-kat__list.tp-kat__list--sechser { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .tp-kat__list.tp-kat__list--sechser .tp-kat__card { grid-column: span 3; aspect-ratio: 5 / 2; }
@@ -144,7 +146,8 @@
     .tp-kat__list.tp-kat__list--sechser .tp-kat__card, .tp-kat__list.tp-kat__list--sechser .tp-kat__card--gross { grid-column: auto; aspect-ratio: 3 / 2; }
     .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t { left: 10px; right: 10px; bottom: 10px; }
     .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-md); }
-    .tp-kat__list--sechser .tp-kat__card--gross .tp-kat__t small { font-size: var(--tp-fs-xs); }
+    /* Kleine Karten: Titel und Produktzahl reichen, die Unterzeile stiesse an die Zahl. */
+    .tp-kat__list--sechser .tp-kat__t small { display: none; }
   }
   /* w-484: lazy-Bilder warten am Telefon, bis die Seite geladen ist oder bedient wird
      (Skript in sections/tp-start-kategorien.liquid). Karten, Slider und Produktkarten

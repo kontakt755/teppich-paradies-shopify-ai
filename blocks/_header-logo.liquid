@@ -128,6 +128,23 @@
     }
   }
 
+  /* Sortimentszeile unter dem Logo */
+  .header-logo:has(.tp-logo-zeile) {
+    flex-direction: column;
+    gap: 2px;
+
+    @media screen and (max-width: 749px) {
+      padding-block: 5px;
+    }
+  }
+
+  .tp-logo-zeile {
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--tp-muted, #655e57);
+  }
+
   .header-logo__image {
     object-fit: contain;
     height: var(--header-logo-image-height-mobile);

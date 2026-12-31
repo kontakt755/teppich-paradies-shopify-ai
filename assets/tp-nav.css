@@ -1236,10 +1236,6 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
     width: auto;
   }
 
-  /* Sortimentszeile unter dem Logo (blocks/_header-logo.liquid). */
-  #header-component .header-logo { flex-direction: column; gap: 2px; }
-  .tp-logo-zeile { font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: #4a443f; }
-
   /* Das Mega-Menue-Fenster nutzt dieselbe Inhaltsbreite wie der Kopf. */
   .header-menu .menu-list__submenu-inner.menu-list__submenu-inner {
     padding-inline: max(
