@@ -556,7 +556,9 @@ der Artikelnummer (`RESTPOSTEN_SKU` in `lib/musterweg.mjs`; der Export liefert b
 an der Position und fragt dort weder nach Artikelnummer noch nach Einkaufsmenge. `lieferwegVon()` führt sie wie Lagerware
 („aus Lager“): zuschneiden statt bestellen. Ist er der einzige rote Grund, laufen die übrigen Positionen der Bestellung
 in den To-dos weiter (`laeuftWeiter` am To-do): eine laufende Anfrage steht zusätzlich da, und der Block „Musterautomatik“
-lässt nur die Muster weg, denen selbst der Lieferant fehlt. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
+lässt nur die Muster weg, denen selbst der Lieferant fehlt. Dasselbe gilt seit 2026-12-31 für „ohne Großhändler-ID“
+(Issue #3623): eine fehlende Artikelnummer hält nur ihre eigene, noch nicht bestellte Position an; ein anderer roter
+Grund (Maßprüfung, Beratung ohne Telefonnummer) hält weiter die ganze Bestellung an. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
 fehlend.
 
 ### Lieferweg und Lagerware (seit 2026-11-06, #1995)
