@@ -168,15 +168,20 @@
     perAnker();
     window.addEventListener('hashchange', perAnker);
     /* Doppeltes Tippen schickte zwei gleiche Anfragen. Der Knopf bleibt aktiv
-       (kein disabled), nur das zweite Absenden entfaellt; Zurueck gibt frei. */
+       (kein disabled), nur das zweite Absenden entfaellt. Wann die Sperre endet
+       und warum, steht in assets/tp-sample-request.js (dieselbe Sperre). */
     var formular = card.querySelector('form');
     if (formular) {
-      var gesendet = false;
+      var sperre = null;
+      var freigeben = function () { clearTimeout(sperre); sperre = null; };
       formular.addEventListener('submit', function (e) {
-        if (gesendet) { e.preventDefault(); return; }
-        if (!e.defaultPrevented) gesendet = true;
-      });
-      window.addEventListener('pageshow', function (e) { if (e.persisted) gesendet = false; });
+        if (sperre) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if (e.defaultPrevented) return;
+        var sendetNach = formular.hasAttribute('data-hcaptcha-bound');
+        sperre = setTimeout(freigeben, 15000);
+        setTimeout(function () { if (e.defaultPrevented && !sendetNach) freigeben(); }, 0);
+      }, true);
+      window.addEventListener('pageshow', function (e) { if (e.persisted) freigeben(); });
     }
   })();
 {% endjavascript %}

@@ -9,7 +9,8 @@
   }
   .kontakt-info, .kontakt-formular {
     flex: 1;
-    min-width: 300px;
+    /* 100 %: bei 320 px Breite bleiben neben dem Rand nur 280 px */
+    min-width: min(300px, 100%);
   }
   .kontakt-info p {
     font-size: var(--tp-fs-md);
