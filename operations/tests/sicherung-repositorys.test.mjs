@@ -183,6 +183,19 @@ test('Vault: erst ueber 24 Stunden alte ungepushte Commits warnen, nach dem Push
   assert.equal(gedaechtnisStand(vault, { jetzt: new Date('2026-12-05T00:00:00Z') }).status, 'ok');
 });
 
+test('Vault: eine liegengebliebene index.lock meldet sich nach 30 Minuten, eine frische nicht', () => {
+  const { vault } = vaultMitRemote('2026-11-20T10:00:00Z');
+  const sperre = path.join(vault, '.git', 'index.lock');
+  const seit = new Date('2026-11-30T10:00:00Z');
+  fs.writeFileSync(sperre, '');
+  fs.utimesSync(sperre, seit, seit);
+  assert.equal(gedaechtnisStand(vault, { jetzt: new Date('2026-11-30T10:29:00Z') }).status, 'ok');
+  assert.deepEqual(gedaechtnisStand(vault, { jetzt: new Date('2026-11-30T10:31:00Z') }),
+    { status: 'gesperrt', ungepusht: 0, aeltester: null, gesperrtSeit: '2026-11-30T10:00:00.000Z' });
+  fs.rmSync(sperre);
+  assert.equal(gedaechtnisStand(vault, { jetzt: new Date('2026-11-30T10:31:00Z') }).status, 'ok');
+});
+
 test('Vault: ein Rebase beim Sitzungsstart setzt das Alter nicht zurueck', () => {
   const { vault, remote } = vaultMitRemote('2026-11-20T10:00:00Z');
   const andere = path.join(tmpDir(), 'andere');

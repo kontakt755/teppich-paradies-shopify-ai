@@ -45,6 +45,7 @@ test('Betriebszustand: nur Haengen und Ungepushtes melden, "wartet" und "unbekan
   assert.equal(n.titel, 'Dashboard-Update hängt: die Prüfung der neuen Version ist fehlgeschlagen');
   assert.equal(n.ton, 'warn');
   assert.equal(betriebTodos({ nachziehen: { status: 'alt' } })[0].titel, 'Automatische Dashboard-Updates laufen nicht');
+  assert.equal(betriebTodos({ gedaechtnis: { status: 'gesperrt', ungepusht: 0 } })[0].titel, 'Claude-Gedächtnis: Abgleich blockiert');
   const [g] = betriebTodos({ gedaechtnis: { status: 'alt', ungepusht: 3 } });
   assert.equal(g.titel, 'Claude-Gedächtnis nicht hochgeladen');
   assert.match(g.kontext, /^3 Stände liegen nur auf diesem Mac/);

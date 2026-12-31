@@ -87,15 +87,20 @@ export function gedaechtnisOrdner(home = os.homedir(), env = process.env) {
  * Liegen im Vault Commits, die seit mehr als `maxStunden` nicht auf origin sind? Liest nur.
  * Gerechnet wird ab dem Autor-Datum: `pull --rebase` beim Sitzungsstart setzt das
  * Committer-Datum neu, ein haengender Push saehe sonst immer frisch aus.
- * null = hier kein Vault, 'fehler' = Stand nicht lesbar.
+ * null = hier kein Vault, 'fehler' = Stand nicht lesbar, 'gesperrt' = eine liegengebliebene
+ * index.lock haelt jeden Sync auf (31.12.2026: gut fuenf Stunden unbemerkt). Git haelt sie sonst nur Sekunden.
  */
-export function gedaechtnisStand(ordner, { jetzt = new Date(), maxStunden = 24 } = {}) {
+export function gedaechtnisStand(ordner, { jetzt = new Date(), maxStunden = 24, maxSperreMin = 30 } = {}) {
   if (!ordner || !fs.existsSync(path.join(ordner, '.git'))) return null;
   let zeiten;
   try {
     zeiten = execFileSync('git', ['-C', ordner, 'log', 'HEAD', '--not', '--remotes=origin', '--format=%at'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ohneGitUmgebung(), timeout: 5000 }).split('\n').filter(Boolean).map(Number);
   } catch { return { status: 'fehler', ungepusht: null, aeltester: null }; }
+  const sperre = fs.statSync(path.join(ordner, '.git', 'index.lock'), { throwIfNoEntry: false });
+  if (sperre && jetzt.getTime() - sperre.mtimeMs > maxSperreMin * 60000) {
+    return { status: 'gesperrt', ungepusht: zeiten.length, aeltester: null, gesperrtSeit: sperre.mtime.toISOString() };
+  }
   if (!zeiten.length) return { status: 'ok', ungepusht: 0, aeltester: null };
   const aeltester = Math.min(...zeiten) * 1000;
   return { status: jetzt.getTime() - aeltester > maxStunden * 3600000 ? 'alt' : 'ok', ungepusht: zeiten.length, aeltester: new Date(aeltester).toISOString() };

@@ -49,7 +49,8 @@ export function betriebTodos(betrieb) {
   if (g && g.status && g.status !== 'ok') {
     todos.push({
       id: 'betrieb:gedaechtnis', art: 'betrieb', bereich: 'website', ton: 'warn', alterTage: null,
-      titel: g.status === 'fehler' ? 'Claude-Gedächtnis: Stand nicht lesbar' : 'Claude-Gedächtnis nicht hochgeladen',
+      titel: g.status === 'fehler' ? 'Claude-Gedächtnis: Stand nicht lesbar'
+        : g.status === 'gesperrt' ? 'Claude-Gedächtnis: Abgleich blockiert' : 'Claude-Gedächtnis nicht hochgeladen',
       kontext: `${g.ungepusht ? `${plural(g.ungepusht, 'Stand liegt', 'Stände liegen')} nur auf diesem Mac. ` : ''}Claude im Chat Bescheid geben: „Gedächtnis hochladen“.`,
       knopf: { text: 'Ansehen', href: '#/insights' },
     });

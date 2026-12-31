@@ -92,6 +92,8 @@ export function aktualisierungHealth() {
       if (s.status === 'ok') return null;
       const melden = 'Bitte Claude im Chat Bescheid geben: „Gedächtnis hochladen“.';
       if (s.status === 'fehler') return { level: 'warn', title: 'Claude-Gedächtnis: Stand nicht lesbar', detail: melden };
+      if (s.status === 'gesperrt') return { level: 'warn', title: `Claude-Gedächtnis: Abgleich blockiert · seit ${fmtDateTime(s.gesperrtSeit)}`,
+        detail: `Eine liegengebliebene Sperrdatei hält den Abgleich auf, es geht nichts verloren. ${melden}` };
       return { level: 'warn', title: `Claude-Gedächtnis nicht hochgeladen · wartet seit ${fmtDateTime(s.aeltester)}`,
         detail: `${s.ungepusht} ${s.ungepusht === 1 ? 'Stand liegt' : 'Stände liegen'} nur auf diesem Mac. ${melden}` };
     }
