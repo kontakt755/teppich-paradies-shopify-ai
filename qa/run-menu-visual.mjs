@@ -37,6 +37,8 @@ async function preparePage(viewport) {
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: config.navigationTimeoutMs });
   process.stderr.write(`Mega-Menu-QA: ${viewport.width}px geladen\n`);
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  // Der Cookie-Hinweis liegt als Fenster ueber der Seite und finge jeden Klick ab
+  await page.addStyleTag({ content: '#shopify-pc__banner { display: none !important; }' });
   if (stylesheet) await page.addStyleTag({ path: path.resolve(root, stylesheet) });
   return { context, page };
 }
