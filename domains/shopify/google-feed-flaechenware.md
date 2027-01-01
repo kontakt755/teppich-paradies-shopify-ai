@@ -54,7 +54,9 @@ Der alte schreibende m2-Pfad `feed:titel -- --tnm-aus` ist gesperrt.
 **Lieferzeit (seit 2026-11-30):** `tp-tnm-preise.txt` traegt `min_handling_time` und
 `max_handling_time`, wenn `service.lieferzeit` mit einer Wochenspanne beginnt
 („ca. 4–6 Wochen …“): Wochen x 5 Werktage minus Laufzeit 2 bis 4 der
-Versandrichtlinien im Merchant Center. Sonst bleiben die Zellen leer und die
+Versandrichtlinien im Merchant Center. Eine einzelne Zahl („ca. 3 Wochen“) ergibt
+11 bis 13 Tage; ohne Metafeld auf der Vorlage `wunschmass-fertig` gilt die dort
+angezeigte Spanne „10–14 Werktage“, also 8 bis 10 Tage (seit 2027-01-01). Sonst bleiben die Zellen leer und die
 Richtlinie gilt (Bearbeitung 3, Laufzeit 2 bis 4). Wird die Laufzeit dort geaendert,
 `LAUFZEIT` in `scripts/teppich-nach-mass-feed.mjs` mitziehen. Ein Datumszusatz wie
 „erst ab Januar“ ist im Feed nicht abbildbar.

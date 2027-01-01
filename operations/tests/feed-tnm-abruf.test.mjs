@@ -43,6 +43,13 @@ test('Tagesjob: Lieferzeit in Wochen steht als Bearbeitungszeit in der Google-Da
   assert.doesNotMatch(r.meta, /handling/);
 });
 
+test('Tagesjob: Die Produktvorlage kommt bis in den Katalog, sonst fehlt Wunschmass ohne Metafeld die Lieferzeit', async () => {
+  const p = { ...produkt(), templateSuffix: 'wunschmass-fertig', lieferzeit: null };
+  const proxy = { execute: async (q) => { assert.match(q, /\btemplateSuffix\b/); return seite([p]); } };
+  const r = await vorbereiten({ proxy, vorher, metaVorher, erzeugen: async (katalog) => erzeugt([{ ...angebot(), bearbeitung: bearbeitungstage(katalog[0].lieferzeit?.value, katalog[0].templateSuffix) }]) });
+  assert.match(r.google.split('\n')[1], /\tin_stock\t8\t10$/);
+});
+
 test('unvollstaendige API-Seiten und wiederholte Cursor brechen ab', async () => {
   await assert.rejects(katalogJsonl({ execute: async () => ({}) }), /keine products/);
   const p = produkt(); p.variants.pageInfo.hasNextPage = true;

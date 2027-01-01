@@ -110,7 +110,7 @@ export function argumente(argv) {
 export const PRODUKTE_QUERY = `query TnmProdukte($after: String, $q: String!) {
   products(first: 100, after: $after, query: $q) {
     pageInfo { hasNextPage endCursor }
-    nodes { id handle title productType status onlineStoreUrl updatedAt vendor description featuredMedia { preview { image { url } } }
+    nodes { id handle title productType status templateSuffix onlineStoreUrl updatedAt vendor description featuredMedia { preview { image { url } } }
       lieferzeit: metafield(namespace: "service", key: "lieferzeit") { value } }
   }
 }`;
@@ -390,7 +390,7 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
       description: `${String(produkt.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 4850) || produkt.title} Beispielgroesse ${groesse}; Preis fuer den vollstaendig eingefassten Teppich.`,
       imageLink: bild,
       brand: produkt.vendor || 'Teppich Paradies',
-      bearbeitung: bearbeitungstage(produkt.lieferzeit?.value),
+      bearbeitung: bearbeitungstage(produkt.lieferzeit?.value, produkt.templateSuffix),
     });
   }
   return { zeilen, fehler };
@@ -407,15 +407,29 @@ export const googleZeile = (z) => [z.googleId, z.title, z.price, z.salePrice, z.
 // mitziehen.
 export const LAUFZEIT = { min: 2, max: 4 };
 
+// "10–14 Werktage" ohne Metafeld auf dieser Vorlage. Aendert sich der Text in
+// snippets/tp-mass-lieferzeit.liquid, hier mitziehen (ein Test vergleicht beide).
+export const WUNSCHMASS = { vorlage: 'wunschmass-fertig', min: 10, max: 14 };
+
 /**
  * "ca. 4–6 Wochen ..." aus service.lieferzeit -> Bearbeitungszeit in Werktagen, so
  * dass Bearbeitung plus Laufzeit die Wochenangabe des Shops ergibt. Der Wert am
  * Angebot ersetzt bei Google die Bearbeitungszeit der Versandrichtlinie nur fuer
  * dieses Angebot (support.google.com/merchants/answer/14949917, 30.11.2026).
+ * "ca. 3 Wochen" (eine Zahl) trifft genau diese Woche: 15 Werktage minus Laufzeit.
+ * Leeres Feld auf der Vorlage wunschmass-fertig: Der Shop zeigt dort WUNSCHMASS
+ * (snippets/tp-mass-lieferzeit.liquid, w-618), also gilt dieselbe Spanne.
  * Alles andere (Werktage, Tage, leer) ergibt null: leere Zelle, Richtlinie gilt.
  */
-export function bearbeitungstage(text) {
-  const m = /^ca\.\s*(\d{1,2})\s*[–-]\s*(\d{1,2})\s*Wochen\b/.exec(String(text ?? '').trim());
+export function bearbeitungstage(text, vorlage) {
+  const wert = String(text ?? '').trim();
+  if (!wert && vorlage === WUNSCHMASS.vorlage) return { min: WUNSCHMASS.min - LAUFZEIT.min, max: WUNSCHMASS.max - LAUFZEIT.max };
+  const eine = /^ca\.\s*(\d{1,2})\s*Wochen\b/.exec(wert);
+  if (eine) {
+    const werktage = Number(eine[1]) * 5;
+    return werktage >= 10 && werktage <= 60 ? { min: werktage - LAUFZEIT.max, max: werktage - LAUFZEIT.min } : null;
+  }
+  const m = /^ca\.\s*(\d{1,2})\s*[–-]\s*(\d{1,2})\s*Wochen\b/.exec(wert);
   if (!m) return null;
   const [von, bis] = [Number(m[1]), Number(m[2])];
   const tage = { min: von * 5 - LAUFZEIT.min, max: bis * 5 - LAUFZEIT.max };

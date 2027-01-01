@@ -24,7 +24,7 @@ export const ABFRAGE = `query($nach: String) {
   products(first: 25, after: $nach, query: "product_type:'${TNM_TYP}' status:active") {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id title productType status onlineStoreUrl updatedAt handle vendor description
+      id title productType status templateSuffix onlineStoreUrl updatedAt handle vendor description
       featuredMedia { preview { image { url } } }
       lieferzeit: metafield(namespace: "service", key: "lieferzeit") { value }
       variants(first: 250) {
