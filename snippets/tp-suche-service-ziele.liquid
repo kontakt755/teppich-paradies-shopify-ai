@@ -49,6 +49,18 @@
     endif
   endfor
 
+  # Teppichwaesche (Suchzahlen 31.12.2026: "teppichreinigung" 7-mal in 90 Tagen, die Seite
+  # stand unter "Keine genauen Treffer"). "teppichreiniger" und "...mittel" bleiben Produktsuche.
+  assign tp_sz_reinigung = 'teppichreinigung,teppich reinigen lassen,teppich waschen lassen' | split: ','
+  unless tp_sz_text contains 'reinigungsmittel'
+    for tp_sz_wort in tp_sz_reinigung
+      if tp_sz_text contains tp_sz_wort
+        assign tp_sz_handles = tp_sz_handles | append: 'teppichreinigung,'
+        break
+      endif
+    endfor
+  endunless
+
   # Mangel oder Schaden: zuerst die Reklamationsseite, nicht der Widerruf
   # (Pruefung 2026-12-22, "reklamation" fuehrte mit "Vertrag widerrufen" an).
   assign tp_sz_reklamation = 'reklam,mangel,beschadig,beschaedig,transportschad' | split: ','

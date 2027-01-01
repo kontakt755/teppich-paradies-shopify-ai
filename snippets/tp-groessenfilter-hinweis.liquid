@@ -1,0 +1,60 @@
+{%- doc -%}
+  Kategorie "Teppiche in Standardgrößen": Ist genau eine Größe mit wenigen Teppichen
+  gefiltert, steht über der Liste der Weg in die nächste gut bestückte Größe. 200 × 300 cm
+  zeigte 1 Artikel, 200 × 290 cm daneben über 200 (Issue 3692). Regel, Größen und Link kommen
+  aus snippets/tp-suche-masse, wie in der Suche.
+
+  Nur, wenn außer der Größe und der Verfügbarkeit nichts gefiltert ist: Der Link trägt
+  Farbe oder Preis nicht mit.
+{%- enddoc -%}
+{%- liquid
+  assign tp_gh_groesse = ''
+  assign tp_gh_zeigen = true
+  for tp_gh_filter in collection.filters
+    if tp_gh_filter.param_name == 'filter.v.option.größe'
+      for tp_gh_wert in tp_gh_filter.active_values
+        # Beide Schreibweisen (mit geschuetztem Leerzeichen) sind eine Groesse.
+        assign tp_gh_label = tp_gh_wert.label | replace: ' ', ' ' | replace: ' ', ' ' | strip
+        if tp_gh_groesse != '' and tp_gh_groesse != tp_gh_label
+          assign tp_gh_zeigen = false
+        endif
+        assign tp_gh_groesse = tp_gh_label
+      endfor
+    elsif tp_gh_filter.type == 'price_range'
+      if tp_gh_filter.min_value.value != null or tp_gh_filter.max_value.value != null
+        assign tp_gh_zeigen = false
+      endif
+    elsif tp_gh_filter.param_name != 'filter.v.availability' and tp_gh_filter.active_values.size > 0
+      assign tp_gh_zeigen = false
+    endif
+  endfor
+-%}
+{%- if tp_gh_zeigen and tp_gh_groesse != '' -%}
+  {%- capture tp_gh_link -%}{%- render 'tp-suche-masse', begriff: tp_gh_groesse, nur_auswahl: true, sortierung: collection.sort_by -%}{%- endcapture -%}
+  {%- if tp_gh_link contains 'href' -%}
+    <p class="tp-groessen-hinweis">{{ tp_gh_link | strip }}</p>
+  {%- endif -%}
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-groessen-hinweis {
+    margin: 0 0 var(--tp-abstand-3, 12px);
+  }
+  .tp-groessen-hinweis a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 0 var(--tp-abstand-4, 16px);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-r-pille, 999px);
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  @media screen and (max-width: 749px) {
+    .tp-groessen-hinweis {
+      margin-inline: 16px;
+    }
+  }
+{% endstylesheet %}

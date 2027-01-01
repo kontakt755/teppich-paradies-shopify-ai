@@ -142,7 +142,7 @@ test('wollteppich fuehrt zu Wollteppich nach Mass, Wolle als Teppichboden zu Tep
 
 test('Marke, Klickvinyl, Laminat, Parkett, Kinder, waschbar, rund: nur Kategorie-Links (29.12.)', async () => {
   for (const [begriffe, ziel] of [
-    [['vorwerk', 'Vorwerk Teppichboden'], 'vorwerk-teppichboden,vorwerk-teppiche-nach-mass,|'],
+    [['vorwerk', 'Vorwerk Teppichboden', 'vorwek', 'Vowerk Teppichboden'], 'vorwerk-teppichboden,vorwerk-teppiche-nach-mass,|'],
     [['Vorwerk Teppich', 'vorwerk teppiche nach maß'], 'vorwerk-teppiche-nach-mass,vorwerk-teppichboden,|'],
     [['jab', 'JAB Anstoetz', 'jab anstötz', 'JAB Teppichboden'], 'jab-anstoetz-teppichboden,jab-anstoetz-teppiche-nach-mass,|'],
     [['jab teppich'], 'jab-anstoetz-teppiche-nach-mass,jab-anstoetz-teppichboden,|'],

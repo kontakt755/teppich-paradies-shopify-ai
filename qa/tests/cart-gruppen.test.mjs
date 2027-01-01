@@ -91,16 +91,28 @@ test('D: Gruppen - Hauptzeile ist die Zeile ohne Service-Property, Hinweis nennt
   assert.equal(grps.T1.haupt.key, 'm1');
   assert.equal(grps.T1.mitglieder.length, 3);
   assert.equal(G.gruppenHinweis(kettel('K1'), zeilen), 'Gehört zu Piumera Teppich nach Maß; wird gemeinsam entfernt');
-  assert.equal(G.gruppenHinweis(fussleiste('T1'), zeilen), 'Gehört zu Piumera Teppichboden 400cm 500cm; wird gemeinsam entfernt');
+  assert.equal(G.gruppenHinweis(fussleiste('T1'), zeilen), 'Gehört zu Piumera Teppichboden 400cm 500cm', 'freiwilliger Zusatz geht einzeln');
   assert.equal(G.gruppenHinweis(mass('K1'), zeilen), '', 'Hauptzeile bekommt keinen Hinweis');
   assert.equal(G.gruppenHinweis(stueck(), zeilen), '');
 });
 
-test('E: Loeschen einer Gruppenzeile entfernt alle Zeilen der Gruppe, egal von welcher Seite', () => {
+test('E: Hauptzeile und Pflichtzeilen gehen gemeinsam, ein freiwilliger Zusatz geht allein', () => {
   const zeilen = [stueck(), mass('K1'), kettel('K1'), meterware('T1'), fussleiste('T1'), haft('T1')];
   assert.deepEqual(G.zuEntfernen(mass('K1'), zeilen).sort(), ['k1', 't1']);
   assert.deepEqual(G.zuEntfernen(kettel('K1'), zeilen).sort(), ['k1', 't1']);
-  assert.deepEqual(G.zuEntfernen(fussleiste('T1'), zeilen).sort(), ['f1', 'h1', 'm1']);
+  assert.deepEqual(G.zuEntfernen(meterware('T1'), zeilen).sort(), ['f1', 'h1', 'm1'], 'Boden weg: Zusaetze gehen mit');
+  // Kundentest 30.12.2026: "Fussleiste entfernen" leerte den ganzen Warenkorb.
+  assert.deepEqual(G.zuEntfernen(fussleiste('T1'), zeilen), ['f1']);
+  assert.deepEqual(G.zuEntfernen(haft('T1'), zeilen), ['h1']);
+  assert.deepEqual(G.waisen(zeilen.filter((z) => z.key !== 'f1')), [], 'der Rest bleibt bestellbar');
+  // Treppenkante: Schrauben sind freiwillig, der Sperrgut-Versand nicht.
+  const schrauben = { key: 'sr', typ: 'Service', properties: { 'Zu Treppenkante': 'X', 'Bohrungen': '1 Stück × 33 je 503 cm', _Gruppe: 'P1' } };
+  const sperrgut = { key: 'sg', typ: 'Service', properties: { 'Zu Treppenkante': 'X', 'Grund': 'Stück länger als 172 cm', _Gruppe: 'P1' } };
+  const kante = { key: 'p1', properties: { 'Länge je Stück': '503 cm', 'Bohrung': 'gebohrt', _Gruppe: 'P1' } };
+  assert.deepEqual(G.zuEntfernen(schrauben, [kante, schrauben, sperrgut]), ['sr']);
+  assert.deepEqual(G.zuEntfernen(sperrgut, [kante, schrauben, sperrgut]).sort(), ['p1', 'sg', 'sr']);
+  // So uebergibt es component-cart-items.js: nur Gruppe und Marke aus dem HTML.
+  assert.deepEqual(G.zuEntfernen({ key: 'f1', properties: { _Gruppe: 'T1' }, abwaehlbar: true }, zeilen), ['f1']);
   assert.deepEqual(G.zuEntfernen(stueck(), zeilen), ['s1'], 'ohne Gruppe nur die Zeile selbst');
   assert.deepEqual(G.updateBody(['k1', 't1']), { updates: { k1: 0, t1: 0 } });
 });
@@ -151,7 +163,8 @@ test('Vinyl-Leiste bleibt an die Rollenware gebunden und wird ohne Boden gesperr
   const boden = { ...meterware('V1'), titel: 'Vinyl von der Rolle' };
   const leiste = holzleiste('V1');
   assert.equal(G.gruppen([boden, leiste]).V1.haupt.key, 'm1');
-  assert.deepEqual(G.zuEntfernen(leiste, [boden, leiste]).sort(), ['l1', 'm1']);
+  assert.deepEqual(G.zuEntfernen(boden, [boden, leiste]).sort(), ['l1', 'm1']);
+  assert.deepEqual(G.zuEntfernen(leiste, [boden, leiste]), ['l1'], 'die Leiste allein laesst den Boden stehen');
   assert.deepEqual(G.waisen([boden, leiste]), []);
   assert.equal(G.waisen([leiste])[0].grund, G.GRUND.GRUPPE_OHNE_HAUPT);
 });
@@ -160,7 +173,7 @@ test('H: Liquid-Seite kennt dieselben Property-Namen und Texte wie das JS', () =
   // Die Rollenzuschnitt-Pruefung liegt seit 13.10. in einem eigenen Snippet
   // (LiquidComplexity), das tp-cart-gruppe an beiden Stellen rendert; ebenso
   // die Laengenware samt Sperrgut-Pruefung (tp-cart-laengenware).
-  const liquid = lies('snippets/tp-cart-gruppe.liquid') + lies('snippets/tp-cart-zuschnitt-fehlt.liquid') + lies('snippets/tp-cart-formzuschlag-fehlt.liquid') + lies('snippets/tp-cart-laengenware.liquid');
+  const liquid = lies('snippets/tp-cart-gruppe.liquid') + lies('snippets/tp-cart-zuschnitt-fehlt.liquid') + lies('snippets/tp-cart-formzuschlag-fehlt.liquid') + lies('snippets/tp-cart-laengenware.liquid') + lies('snippets/tp-cart-gruppenhinweis.liquid');
   for (const key of ['_Gruppe', 'Zu Teppich', 'Zu Teppichboden', 'Zu Bodenbelag', 'Kante umlaufend', 'Maße', 'Fläche (abgerechnet)', 'Fläche (aufgerundet)', 'Ihre Breite', 'Rollenbreite', 'Länge', 'Höhe', 'Bahnen', 'Mindestpreis']) {
     assert.ok(liquid.includes(key), `Liquid kennt ${key}`);
   }

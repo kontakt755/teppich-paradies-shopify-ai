@@ -101,9 +101,10 @@
     },
     {
       "name": "Warenkorb-Gruppenbindung",
-      "reason": "Berechnete Zeilen (Rollenrechner, Einfass-Konfigurator) haben im Warenkorb keinen Mengenwaehler, Gruppen (Teppich + Kettelservice, Teppichboden + Fussleiste) werden gemeinsam entfernt, Waisen sperren den Checkout. Fehlt das Snippet, bricht snippets/cart-products.liquid in Drawer und Warenkorbseite mit 'Could not find asset'; fehlt das Asset, loescht der Warenkorb wieder einzelne Gruppenzeilen.",
+      "reason": "Berechnete Zeilen (Rollenrechner, Einfass-Konfigurator) haben im Warenkorb keinen Mengenwaehler, Gruppen (Teppich + Kettelservice) werden gemeinsam entfernt, freiwillige Zusaetze (Fussleiste, Unterlage, Holzleiste, Schrauben) gehen einzeln und nur mit dem Boden zusammen, Waisen sperren den Checkout. Fehlt das Snippet, bricht snippets/cart-products.liquid in Drawer und Warenkorbseite mit 'Could not find asset'; fehlt das Asset, loescht der Warenkorb wieder einzelne Gruppenzeilen.",
       "files": [
         "snippets/tp-cart-gruppe.liquid",
+        "snippets/tp-cart-gruppenhinweis.liquid",
         "assets/tp-cart-gruppen.js",
         "assets/component-cart-items.js"
       ]

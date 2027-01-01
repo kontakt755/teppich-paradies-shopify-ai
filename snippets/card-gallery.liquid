@@ -255,6 +255,17 @@
       if section.index == null or section.index <= 2
         assign section_is_near_top = true
       endif
+      # TP: Auf der Kategorie Teppichboden steht das Produktraster an Stelle 5,
+      # darueber nur Text, Preisklassen und Boden-Finder ohne grosses Bild. Das
+      # erste Kartenbild ist dort am Telefon das groesste Element (gemessen
+      # 07.12.2026: 5,3 s statt 2,3 s, weil es lazy lud). Nur das Raster selbst
+      # (Abschnitt main), nicht die Karten der Kampagne darueber, und nur diese
+      # Vorlagen: Seiten mit Kopfbild haben ihr groesstes Element schon oben.
+      if section_is_near_top == false and section.id contains '__main'
+        if template.suffix == 'teppichboden' or template.suffix == 'teppichboden-marke'
+          assign section_is_near_top = true
+        endif
+      endif
 
       assign rendered_slide_count = 0
       capture slides

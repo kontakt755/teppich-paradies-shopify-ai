@@ -44,6 +44,26 @@ test('Teppich nach Mass ohne Bodenbelag: lieferbare Unterlagen statt Leisten', a
   assert.match(await modus([zeile('Läufer nach Maß')]), /^liste\|antirutsch/);
 });
 
+// Kundentest 29.12.2026: Der Festpreis-Artikel (apps/tp-festpreis) ist ein verstecktes
+// Hilfsprodukt ohne Produkttyp und Metafelder - es kamen Sockelleisten statt Unterlagen.
+const festpreis = (tag) => ({ sku: 'FP-1-R-200x300-K', properties: {}, product: { type: '', tags: [tag, 'ohne-rabatt'], metafields: { service: {} } } });
+test('Festpreis-Zeile zaehlt als Teppich: Unterlagen statt Leisten', async () => {
+  for (const tag of ['tp-festpreis', 'tp-rollen-festpreis']) assert.match(await modus([festpreis(tag)]), /^liste\|antirutsch/);
+  assert.equal(await modus([{ sku: 'X', properties: {}, product: { type: '', tags: ['ohne-rabatt'] } }]), '|');
+});
+
+test('Festpreis-Zeile: Unterlagen-Tipp erscheint, mit Unterlage im Korb nicht', async () => {
+  const e = new Liquid({ templates: { 'tp-muster-position': ohneDoc(lies('snippets/tp-muster-position.liquid')) } });
+  e.registerFilter('money', (c) => `${c} ct`);
+  const quelle = ohneDoc(lies('snippets/tp-cart-unterlage-hinweis.liquid')).replace(/{%\s*stylesheet\s*%}[\s\S]*?{%\s*endstylesheet\s*%}/, '');
+  const tipp = (items) => e.parseAndRender(quelle, { cart: { items }, all_products: { ...all_products,
+    'antirutsch-unterlage-fuer-teppiche-rollenware': { available: true, url: '/u', price_min: 100 } } });
+  const unterlage = { sku: 'U', properties: {}, product: { type: 'Zubehör', handle: 'antirutsch-unterlage-fuer-teppiche-rollenware', metafields: { service: {} } } };
+  assert.match(await tipp([festpreis('tp-festpreis')]), /Tipp für einen glatten Sitz/);
+  assert.doesNotMatch(await tipp([festpreis('tp-festpreis'), unterlage]), /Tipp für/);
+  assert.doesNotMatch(await tipp([{ ...unterlage, product: { ...unterlage.product, handle: 'kleber' } }]), /Tipp für/);
+});
+
 // Werkbank w-450 (2026-12-03): Zu Teppichboden wurden seit Oktober nie
 // Sockelleisten gekauft - dort lieferbares Verlegeband und Textilkleber.
 test('Teppichboden ohne Hartboden: lieferbares Verlegeband und Kleber statt Leisten', async () => {

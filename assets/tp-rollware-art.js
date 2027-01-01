@@ -100,6 +100,17 @@
     return p.cm <= 50 ? 'Eingabe in cm. Für Meter bitte „' + roh + ' m“ eingeben.' : 'Eingabe in cm.';
   }
 
+  // Zum Hinweis der antippbare Vorschlag: dieselbe Zahl als Meter, in ganzen cm
+  // ("4,5" -> 450). Die Zifferntastatur am Handy kennt kein "m" (#3692). 0 = kein
+  // Vorschlag. Umgerechnet wird nie von selbst, erst der Tipp des Kunden uebernimmt.
+  // Nur mit Komma/Punkt oder unter 10: "45" sind kaum 45 m, da bleibt es beim Text.
+  function meterVorschlag(text, minCm, maxCm) {
+    if (!meterHinweis(text, minCm)) return 0;
+    if (!/[.,]/.test(text) && parseMass(text, 'cm').cm >= 10) return 0;
+    var cm = parseMass(text, 'm').cm;
+    return cm >= minCm && cm <= maxCm ? cm : 0;
+  }
+
   // Index der Breitenoption: alle Werte sind "NNN cm" oder "Wunschmaß",
   // und mindestens einer ist eine echte Breite. Eine Option, die nur aus
   // "Wunschmaß" besteht, ist keine Breitenoption.
@@ -225,6 +236,8 @@
     massWert: massWert,
     massGegenprobe: massGegenprobe,
     meterHinweis: meterHinweis,
+    massAlsM: massAlsM,
+    meterVorschlag: meterVorschlag,
     findWidthOption: findWidthOption,
     numericWidths: numericWidths,
     wunschOk: wunschOk,

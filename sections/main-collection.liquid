@@ -43,6 +43,9 @@
   {%- if collection.handle contains 'nach-mass' or collection.title contains 'nach Maß' -%}
     {%- render 'tp-mass-weitergabe' -%}
   {%- endif -%}
+  {%- if collection.handle == 'teppiche-standardgroessen' -%}
+    {%- render 'tp-groessenfilter-hinweis' -%}
+  {%- endif -%}
 
   <div
     class="collection-wrapper grid gap-style{% if section.settings.product_grid_width == 'full-width' %} collection-wrapper--grid-full-width{% endif %}"

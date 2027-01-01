@@ -451,6 +451,8 @@
     // Waehrend der Warenkorb-Aufruf laeuft, darf rechnen() den Knopf nicht
     // wieder freigeben - sonst legt ein zweiter Klick eine zweite Zeile an.
     var inFlight = false;
+    // "Nicht hinzugefügt" steht am Knopf, bis der Kunde etwas aendert oder erneut tippt (#3692).
+    var fehlerSteht = false;
     var gewaehlt = null;
     var groessenForm = null;
     var eigeneMasse = [];
@@ -1388,6 +1390,11 @@
       musterFarbeAktualisieren(d.produkt_id, target);
       // Laufende Wartezeit der Vorab-Anlage endet; nur eine gueltige Rechnung startet sie neu.
       if (vorab) vorab.melden('', null);
+      if (fehlerSteht && !inFlight) {
+        fehlerSteht = false;
+        cta.classList.remove('is-error');
+        grundZeigen(cta, '');
+      }
       // Stehen andere Werte in den Feldern (Adresse, Zurueck-Navigation), ist es kein vorbelegtes Mass mehr.
       if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
@@ -1867,12 +1874,13 @@
       cta.textContent = 'Nicht hinzugefügt – erneut versuchen';
       cta.classList.add('is-error');
       clearTimeout(resetTimer);
-      resetTimer = setTimeout(function () { cta.classList.remove('is-error'); rechnen(); }, 3000);
+      fehlerSteht = true;
       return cta.textContent;
     }
 
     function hinzufuegen() {
       if (inFlight) return;
+      if (fehlerSteht) rechnen();
       // Eine andere Variante laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
       if (window.TPKaufWarten && window.TPKaufWarten.merken(d.produkt_id, {
         knopf: cta, rechnen: rechnen, kaufen: hinzufuegen, gescheitert: ladefehler,
@@ -2101,12 +2109,14 @@
           inFlight = false;
           cta.setAttribute('aria-busy', 'false');
           var grund = err && err.grund;
+          rechnen(); // Knopf wieder frei, mit dem Stand der Felder
+          if (err && err.knopf) warenkorb.hidden = false;
+          // Waehrend des Sendens geleert oder ungueltig geworden: Der naechste Schritt geht vor.
+          if (!stand || cta.disabled) return;
           cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
           cta.classList.add('is-error');
-          if (grund) { cta.disabled = false; grundZeigen(cta, grund); }
-          if (err && err.knopf) warenkorb.hidden = false;
-          clearTimeout(resetTimer);
-          resetTimer = setTimeout(function () { cta.classList.remove('is-error'); grundZeigen(cta, ''); rechnen(); }, grund ? 8000 : 3000);
+          if (grund) grundZeigen(cta, grund);
+          fehlerSteht = true;
         });
     }
 

@@ -53,6 +53,14 @@ test('Treppe belegen oder verlegen fuehrt zuerst zur Treppenseite', async () => 
   for (const b of ['treppenkante', 'treppenbelag', 'treppe', 'teppich verlegen']) assert.equal(await ziele(b), '', b);
 });
 
+// Suchzahlen 31.12.2026: "teppichreinigung" zeigte zuerst "Keine genauen Treffer".
+test('Teppichreinigung fuehrt zur Reinigungsseite, Reinigungsmittel bleiben Produktsuche', async () => {
+  for (const b of ['teppichreinigung', 'Teppichreinigung Oranienburg', 'teppich reinigen lassen', 'Teppich waschen lassen']) {
+    assert.equal(await ziele(b), 'teppichreinigung,', b);
+  }
+  for (const b of ['teppichreiniger', 'teppichreinigungsmittel', 'reinigungsmittel', 'waschbarer teppich']) assert.equal(await ziele(b), '', b);
+});
+
 // Runde 2, #82: Wer zurueckgeben oder reklamieren will, bekam nur Produkte.
 test('Widerruf und Ruecksendung fuehren zu Widerruf, Belehrung und Kontakt', async () => {
   const woerter = ['Rücksendung', 'retoure', 'Umtausch', 'zurückgeben', 'Rückgabe',

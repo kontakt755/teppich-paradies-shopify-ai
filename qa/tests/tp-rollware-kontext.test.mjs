@@ -62,6 +62,7 @@ function calculator({ art = 'meter', width = '250', length = '1120', rollWidth =
     wIdx: 1, widths: [400, 500], farbBreiten: [400, 500], fallbackWidthCm: 400, raumAnfrage: false,
     einheitAktiv: 'cm', MAX_LENGTH_CM: 5000, MIN_BESTELL_CM: 0, WUNSCH_MIN_CM: 50,
     lengthInput: new Element(length), wunschInput: new Element(width),
+    zeigeMeterLaenge() {}, zeigeMeterBreite() {},
     lengthEcho: new Element(), wunschEcho: new Element(), wunschError: new Element(),
     errComma: new Element(), errMin: new Element(), errMax: new Element(), messRaum: new Element(), messLaenge: new Element(), mindestHint: null,
     bahnenHint: new Element(), syncArtUi() {},

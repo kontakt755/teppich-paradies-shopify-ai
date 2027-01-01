@@ -2,128 +2,108 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
-// Cookie-Banner am Handy (Issue 2996): fest unten im Bild, bis entschieden ist,
-// ohne die Rueckfaelle (Zur Kasse verdeckt, Kopfzeile verdeckt, Layoutsprung)
-// und mit gleichwertigen Knoepfen Akzeptieren/Ablehnen. Geprueft wird der
-// CSS-Block zwischen den Markern in snippets/tp-mobil.liquid.
+// Cookie-Hinweis (Issue 2996): Fenster ueber der ganzen Seite, bis entschieden
+// ist (Benutzer 26.12.2026); nur Rechtstexte behalten die schmale Leiste, damit
+// sie ohne Entscheidung lesbar sind. Geprueft wird der Block zwischen den
+// Markern in snippets/tp-mobil.liquid.
 const root = path.resolve(import.meta.dirname, '../..');
 const quelle = fs.readFileSync(path.join(root, 'snippets/tp-mobil.liquid'), 'utf8');
-const block = quelle.slice(quelle.indexOf('/* cookie-hinweis-anfang */'), quelle.indexOf('/* cookie-hinweis-ende */'));
-const ohneKommentar = block.replace(/\/\*[\s\S]*?\*\//g, '');
-const handyStart = ohneKommentar.indexOf('@media screen and (max-width: 749px)');
-const desktop = ohneKommentar.slice(0, handyStart);
-const handy = ohneKommentar.slice(handyStart);
+const block = quelle.slice(quelle.indexOf('/* cookie-hinweis-anfang */'), quelle.indexOf('/* cookie-hinweis-ende */')).replace(/\/\*[\s\S]*?\*\//g, '');
+const [, rest] = block.split('{%- if tp_cookie_leiste %}');
+const [leiste, fenster] = rest.split('{%- else %}');
 const regel = (css, selektor) => {
   const i = css.indexOf(selektor + ' {');
   assert.ok(i >= 0, `Regel fehlt: ${selektor}`);
   return css.slice(i, css.indexOf('}', i));
 };
+const HINWEIS = '#shopify-pc__banner.shopify-pc__banner__dialog';
+const KNOEPFE = '#shopify-pc__banner button.shopify-pc__banner__btn-accept,\n  #shopify-pc__banner button.shopify-pc__banner__btn-decline';
 
-test('Block ist vorhanden, Handy-Regeln stehen im Media-Query bis 749 px', () => {
-  assert.ok(handyStart > 0, 'Media-Query bis 749 px fehlt');
-});
-
-test('Alle Breiten: schmale Leiste fest unten, nie oben ueber Logo, Suche und Menue (Benutzer 22.12.2026)', () => {
-  const r = regel(desktop, '#shopify-pc__banner.shopify-pc__banner__dialog');
+test('Fenster deckt die ganze Seite ab und scrollt bei wenig Hoehe in sich', () => {
+  const r = regel(fenster, HINWEIS);
   assert.match(r, /position:\s*fixed\s*!important/);
-  assert.match(r, /inset:\s*auto 0 0 0\s*!important/);
-  assert.ok(!/position:\s*absolute/.test(r), 'absolut scrollt weg (PR 3266)');
-  assert.ok(!/(?:^|[\s;{])top:\s*0/.test(ohneKommentar), 'oben verdeckt der Hinweis den Seitenkopf');
+  assert.match(r, /inset:\s*0\s*!important/);
+  assert.match(r, /overflow-y:\s*auto/);
+  assert.match(r, /align-content:\s*safe center/);
 });
 
-test('Desktop: Kaufleiste (77 px) bleibt frei, Seitenfuss bekommt Platz', () => {
-  const r = regel(desktop, "body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
-  assert.ok(Number(/bottom:\s*(\d+)px/.exec(r)?.[1]) >= 77);
-  assert.match(regel(desktop, "body:has(> #shopify-pc__banner[style*='block']) > footer"), /padding-block-end:\s*1[2-9]\dpx/);
+test('Rechtstexte bleiben ohne Entscheidung lesbar: dort die Leiste, die Vorlagen gibt es wirklich', () => {
+  assert.match(block, /request\.page_type == 'policy'/);
+  const namen = /when ([^\n]+)/.exec(block)[1].split(',').map((n) => n.trim().replace(/'/g, ''));
+  for (const n of ['agbs', 'datenschutzerklarung', 'impressum2', 'vertrag-widerrufen']) assert.ok(namen.includes(n), n);
+  for (const n of namen) assert.ok(fs.existsSync(path.join(root, 'templates', `page.${n}.json`)), `Vorlage page.${n}.json fehlt`);
+  assert.match(regel(leiste, HINWEIS), /inset:\s*auto 0 0 0\s*!important/);
+  assert.match(regel(leiste, "body:has(> #shopify-pc__banner[style*='block']) > footer"), /padding-block-end:\s*1[2-9]\dpx/);
+  const kontakt = regel(leiste, `body:has(.tp-sticky--show) ${HINWEIS}`);
+  assert.ok(Number(/bottom:\s*calc\((\d+)px/.exec(kontakt)?.[1]) >= 53, 'Kontaktleiste (53 px) bleibt frei');
 });
 
-test('Handy: Warenkorbseite und Kaufleiste bleiben frei (Banner steht darueber)', () => {
-  const korb = regel(handy, "body:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog");
-  // Die Kasse-Leiste ist bei 320 px 124 px hoch: die gemessene Hoehe (blocks/_cart-summary.liquid) nutzen, nicht eine feste Zahl
-  assert.match(korb, /bottom:\s*calc\(var\(--tp-cart-kasse-hoehe,\s*10[5-9]px\)\s*\+\s*\d+px\)\s*!important/, 'Kasse-Leiste: gemessene Hoehe plus Luft');
-  const leiste = regel(handy, "body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
-  assert.ok(Number(/calc\((\d+)px/.exec(leiste)?.[1]) >= 71, 'Abstand muss die Kaufleiste (71 px) einschliessen');
-});
-
-test('Handy: kein Platzhalter am Body oder html (Layoutsprung), Text nicht groesser als 12 px', () => {
-  assert.ok(!/(body|html)[^{]*\{[^}]*padding/.test(handy.replace(/#shopify-pc__banner[^{]*\{/g, '#x{')), 'Body-Platz waere ein Layoutsprung');
-  for (const m of handy.matchAll(/font-size:\s*([^;]+);/g)) assert.equal(m[1], 'var(--tp-fs-xs)', 'nur Schriftskala, 12 px');
-});
-
-test('Tippziele mindestens 44 px, Akzeptieren und Ablehnen exakt gleich geregelt', () => {
-  assert.match(regel(handy, '#shopify-pc__banner button'), /min-height:\s*44px/);
-  const a = 'flex: 1 1 0;';
-  const gemeinsam = regel(handy, '#shopify-pc__banner button.shopify-pc__banner__btn-accept,\n    #shopify-pc__banner button.shopify-pc__banner__btn-decline');
-  assert.ok(gemeinsam.includes(a));
-  // keine Regel nur fuer einen der beiden Knoepfe: Farbe, Rahmen, Groesse bleiben Shopifys gleiche Vorgabe
-  const einzeln = handy.split('\n').filter((z) => /btn-(accept|decline)/.test(z) && !/btn-accept,|btn-decline\s*\{/.test(z));
-  assert.deepEqual(einzeln, [], 'Akzeptieren und Ablehnen nur gemeinsam gestalten');
-  assert.ok(!/display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(handy), 'kein Knopf darf versteckt werden');
-});
-
-test('Handy: Kontaktleiste (#tp-sticky, 53 px) bleibt frei, sobald sie eingeblendet ist', () => {
-  const r = regel(handy, 'body:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog');
-  const m = /bottom:\s*calc\((\d+)px/.exec(r);
-  assert.ok(m && Number(m[1]) >= 53, 'Abstand muss die Kontaktleiste (4 + 44 + 4 + 1 px Rand) einschliessen');
-  assert.match(r, /!important/);
-  assert.match(r, /safe-area-inset-bottom/);
-});
-
-test('Alle unten festen Leisten des Themes sind beim Banner erfasst', () => {
-  const lies = (d) => fs.readFileSync(path.join(root, d), 'utf8');
-  // 1. Kontaktleiste: fest unten bis 767 px -> Regel oben
-  assert.match(lies('sections/tp-sticky-kontakt.liquid'), /\.tp-sticky \{ position: fixed;[^}]*bottom: 0/);
-  // 2. Kaufleiste der Produktseite, 3. Kasse im Warenkorb -> Regeln oben
-  assert.match(lies('sections/product-information.liquid'), /\.sticky-add-to-cart__bar \{\s*position: fixed;\s*inset: auto 0 0/);
-  assert.match(lies('blocks/_cart-summary.liquid'), /\.cart-page__summary \.tp-cart-kasse \{\s*position: fixed;[^}]*bottom: 0/);
-  for (const sel of ['.tp-sticky--show', '.sticky-add-to-cart__bar', '.tp-cart-kasse']) assert.ok(handy.includes(sel), `Banner kennt ${sel} nicht`);
-  // 4. Nach-oben-Knopf: unter 768 px gar nicht da, darueber weicht er dem Hinweis selbst aus (MEIDEN)
-  assert.match(lies('snippets/tp-nach-oben.liquid'), /@media \(max-width: 767px\) \{\s*\.tp-nach-oben \{ display: none; \}/);
-  // 5. Boden-Finder-Fusszeile (.tp-bf-fuss): klebt nur innerhalb des Vollbild-Dialogs, der per showModal in der obersten Ebene liegt
-  assert.match(lies('assets/tp-boden-finder.js'), /\.showModal\(\)/);
-  assert.match(lies('assets/tp-boden-finder.css'), /\.tp-bf-fuss \{\s*position: sticky; bottom: 0/);
-});
-
-test('Handy: klebender Knopf der Musterseite bleibt frei', () => {
-  const r = regel(handy, 'body:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog');
-  assert.ok(Number(/bottom:\s*calc\((\d+)px/.exec(r)?.[1]) >= 60, '8 px Abstand + 44 px Knopf + 8 px Rand muessen frei bleiben');
-  assert.match(r, /!important/);
-  assert.match(r, /safe-area-inset-bottom/);
-});
-
-// Sucht selbst: Wer eine neue Leiste unten festsetzt, muss sie beim Banner
-// eintragen oder hier begruenden, warum sie ihn am Handy nicht trifft.
-test('Keine unten feste Leiste im Theme ist dem Banner unbekannt', () => {
-  const unkritisch = {
-    '.drawer': 'Schublade, das Banner ist bei scroll-lock aus',
-    '.tp-drawer-kasse': 'Schublade, das Banner ist bei scroll-lock aus',
-    '.facets__drawer-actions': 'Filterschublade, das Banner ist bei scroll-lock aus',
-    '.tp-bf-fuss': 'nur im Vollbild-Dialog (showModal, oberste Ebene)',
-    '.dialog-thumbnails-list-container': 'nur in der Bild-Lupe (Dialog)',
-    '.dialog-thumbnails-list': 'nur in der Bild-Lupe (Dialog)',
-    '.tp-nach-oben': 'unter 768 px ausgeblendet',
-    '.quick-order-list-total': 'Horizon-Abschnitt, in keinem Template eingebaut',
-  };
-  const gefunden = new Set();
-  for (const ordner of ['assets', 'sections', 'blocks', 'snippets', 'layout']) {
-    for (const datei of fs.readdirSync(path.join(root, ordner)).filter((n) => /\.(css|liquid)$/.test(n))) {
-      const css = fs.readFileSync(path.join(root, ordner, datei), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-      for (const [, selektor, rumpf] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if (!/position:\s*(sticky|fixed)/.test(rumpf) || selektor.includes('#shopify-pc__banner')) continue;
-        const unten = /(?:^|[;\s])bottom:\s*([^;]+)/.exec(rumpf)?.[1].trim() ?? 'auto';
-        const inset = /(?:^|[;\s])inset:\s*([^;]+)/.exec(rumpf)?.[1].trim() ?? '';
-        if (unten === 'auto' && !inset) continue;
-        gefunden.add(selektor.trim().split(/[\s,]+/).at(-1));
-      }
-    }
+test('Akzeptieren und Ablehnen exakt gleich geregelt, Tippziele mindestens 44 px, nichts versteckt', () => {
+  assert.match(regel(fenster, KNOEPFE), /flex: 1 1 0;/);
+  assert.match(regel(leiste, KNOEPFE.replace('\n  ', '\n    ')), /flex: 1 1 0;/);
+  for (const css of [fenster, leiste]) {
+    assert.ok(Number(/min-height:\s*(\d+)px/.exec(regel(css, '#shopify-pc__banner button'))[1]) >= 44);
+    const einzeln = css.split('\n').filter((z) => /btn-(accept|decline)/.test(z) && !/btn-accept,|btn-decline\s*\{/.test(z));
+    assert.deepEqual(einzeln, [], 'Akzeptieren und Ablehnen nur gemeinsam gestalten');
+    assert.ok(!/display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(css), 'kein Knopf darf versteckt werden');
   }
-  for (const pflicht of ['.tp-sample__submit', '.tp-sticky', '.tp-cart-kasse']) assert.ok(gefunden.has(pflicht), `Suche findet ${pflicht} nicht mehr`);
-  const unbekannt = [...gefunden].filter((s) => !(s in unkritisch) && !handy.includes(s));
-  assert.deepEqual(unbekannt, [], 'neue feste Leiste: beim Cookie-Banner (snippets/tp-mobil.liquid) freihalten');
-  // Begruendung "in keinem Template eingebaut" nachrechnen
-  for (const n of fs.readdirSync(path.join(root, 'templates')).filter((x) => x.endsWith('.json')))
-    assert.ok(!fs.readFileSync(path.join(root, 'templates', n), 'utf8').includes('"quick-order-list"'), `${n} nutzt quick-order-list`);
+});
+
+test('Ausblenden bleibt moeglich: Schublade (scroll-lock), Warenkorbwache, Verkaufstest', () => {
+  assert.ok(!/display:[^;]*!important/.test(fenster), 'ein eigenes display !important schluege deren Regeln');
+  assert.match(fs.readFileSync(path.join(root, 'assets/tp-nav.css'), 'utf8'), /:root\[scroll-lock\] \.shopify-pc__banner__dialog \{\s*display: none !important/);
+});
+
+// Tastatur: das echte Skript aus der Datei, mit nachgebauter Seite
+const tab = ({ fokus = 'seite', shiftKey = false, offen = true, dialogOffen = false, eigenerDialog = false, key = 'Tab' } = {}) => {
+  const skript = /<script>([\s\S]*?)<\/script>/.exec(quelle)[1];
+  let horcher, verhindert = false, gestoppt = false, ziel = null;
+  const el = (name) => ({ name, focus: () => { ziel = name; } });
+  const ziele = [el('link'), el('verwalten'), el('akzeptieren'), el('ablehnen')];
+  const flaeche = (an) => ({ getClientRects: () => (an ? [1] : []) });
+  const hinweis = { ...flaeche(offen), querySelectorAll: () => ziele, contains: (x) => ziele.includes(x) };
+  const document = {
+    activeElement: ziele.find((z) => z.name === fokus) ?? el('seite'),
+    addEventListener: (_, f, fangphase) => { assert.equal(fangphase, true); horcher = f; },
+    getElementById: (id) => (id === 'shopify-pc__banner' ? hinweis : flaeche(dialogOffen)),
+    querySelector: (wahl) => { assert.equal(wahl, 'dialog[open]'); return eigenerDialog ? {} : null; },
+  };
+  vm.runInNewContext(skript, { document });
+  horcher({ key, shiftKey, preventDefault: () => { verhindert = true; }, stopPropagation: () => { gestoppt = true; } });
+  if (key !== 'Tab') assert.equal(gestoppt, verhindert);
+  return verhindert ? ziel : null;
+};
+
+test('Tab fuehrt ins Fenster und bleibt darin', () => {
+  assert.equal(tab(), 'link');
+  assert.equal(tab({ shiftKey: true }), 'ablehnen');
+  assert.equal(tab({ fokus: 'ablehnen' }), 'link');
+  assert.equal(tab({ fokus: 'link', shiftKey: true }), 'ablehnen');
+  assert.equal(tab({ fokus: 'verwalten' }), 'akzeptieren');
+  assert.equal(tab({ fokus: 'akzeptieren', shiftKey: true }), 'verwalten');
+});
+
+test('Tab bleibt unberuehrt: Fenster zu, Einstellungsdialog offen, andere Taste', () => {
+  assert.equal(tab({ offen: false }), null);
+  assert.equal(tab({ dialogOffen: true }), null);
+  assert.equal(tab({ key: 'a' }), null);
+  for (const key of ['Enter', ' ']) {
+    assert.equal(tab({ key, offen: false }), null);
+    assert.equal(tab({ key, dialogOffen: true }), null);
+  }
+});
+
+test('Eigener Dialog liegt schon offen (Boden-Finder): Tastatur gehoert dem Dialog', () => {
+  for (const key of ['Tab', 'Enter', ' ']) assert.equal(tab({ key, eigenerDialog: true }), null);
+});
+
+test('Enter und Leertaste loesen hinter dem Fenster nichts aus, im Fenster wirken sie normal', () => {
+  for (const key of ['Enter', ' ']) {
+    assert.equal(tab({ key }), 'link');
+    for (const fokus of ['link', 'verwalten', 'akzeptieren', 'ablehnen']) assert.equal(tab({ key, fokus }), null);
+  }
 });
 
 // Tempo am Handy (gemessen 22.12.2026, Produktseite, 6 Sekunden nach dem Laden):
@@ -140,5 +120,4 @@ test('Keine Stilregel haengt mit :has am html-Element', () => {
     }
   }
   assert.deepEqual(treffer, [], 'stattdessen body:has(...) oder eine Klasse am html-Element setzen');
-  assert.ok(handy.includes('body:has(.tp-cart-kasse)'), 'die Leisten-Regeln des Hinweises haengen an body:has');
 });
