@@ -152,6 +152,13 @@ kein Streichpreis in Warenkorb und Kasse; Bestellmail/Control Center/Flow lesen 
   der schon im Warenkorb liegt, den alten Preis. Loescht nichts; nicht mehr rechenbare Varianten werden nur gemeldet.
   Taeglicher Lauf 0:10 und 6:10 als Mac-Dienst (`operations/launchagents/net.teppich-paradies.festpreis.plist.vorlage`) und nach jedem
   Preislauf an Kettelteppichen von Hand. Belegt am echten Shop (nur lesend): 1 Produkt, 1 Variante, 0 abweichend.
+- **Farbbild je Variante (Benutzer 2027-01-01):** Eine Festpreis-Variante ohne eigenes Bild zeigt im Warenkorb, in der
+  Kasse und in der Bestellung das Produktbild, also die zuerst angefragte Farbe (676 von 1.139 Varianten am 01.01.2027).
+  Der Dienst haengt deshalb beim Anlegen das Bild der Farbe an die Variante (`mediaId` der Quellvariante: dieselbe Datei,
+  keine Kopie, nur `write_products`). Ein Bildfehler haelt den Kauf nie auf: Die Variante entsteht dann ohne Bild, und
+  `festpreis:neusetzen` traegt es im naechsten Lauf nach. `-- --nur-bilder` laesst die Preise aus. **Nie einen Bildtext
+  (`alt`) mitschicken:** Festpreis- und Quellprodukt teilen sich die Datei, der Hinweis "Beispielbild" am Original ginge
+  verloren.
 - Aufrufgrenze: 20 Anfragen je Minute und Besucher (IP), gezaehlt im Speicher der Worker-Instanz (`erlaubt` in
   `src/worker.mjs`). Darueber 429 `zu-viele-anfragen`, das Theme legt die bisherigen Zeilen an. **Nur eine schwache
   Bremse:** Cloudflare verteilt die Anfragen auf viele Instanzen (gemessen 11.12.2026: acht Anfragen in Folge, Zaehler

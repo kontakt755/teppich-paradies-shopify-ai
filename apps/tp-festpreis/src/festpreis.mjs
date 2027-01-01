@@ -265,6 +265,13 @@ export function berechne(daten, anfrage, heute, rollenBundle = false) {
 const FP_HANDLE = (handle) => `fp-${handle}`.slice(0, 255);
 
 /**
+ * Medien-ID des Farbbilds: Bild der Quellvariante, sonst Titelbild des Produkts (wie auf der Produktseite).
+ * `mediaId` an der Festpreis-Variante haengt dieselbe Datei an, ohne Kopie. Nie einen Bildtext (`alt`) mitschicken:
+ * Festpreis- und Quellprodukt teilen sich die Datei, er wuerde am Original ueberschrieben ("Beispielbild").
+ */
+const farbbildId = (variante, produkt) => variante?.media?.nodes?.[0]?.id ?? produkt?.featuredMedia?.id ?? null;
+
+/**
  * Legt die Festpreis-Variante an oder findet sie wieder.
  * @param {(query: string, variables?: object) => Promise<object>} admin - Admin-GraphQL, gibt `data` zurueck
  * @param {{produkt: string, variante: string|number, form: string, w: number, l: number}} anfrage
@@ -299,11 +306,16 @@ export async function festpreis(admin, anfrage, opt) {
     }
   } else {
     const variante = { optionValues: [{ optionName: 'Ausführung', name: b.ausfuehrung }], ...preise, inventoryPolicy: 'CONTINUE', inventoryItem: { sku: b.schluessel, tracked: false } };
-    const fp = (await admin('query($h: String!, $pub: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) } }', { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation })).fp;
+    const { fp, farbe } = await admin('query($h: String!, $pub: ID!, $v: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) } farbe: productVariant(id: $v) { media(first: 1) { nodes { id } } product { featuredMedia { id } } } }', { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation, v: `gid://shopify/ProductVariant/${anfrage.variante}` });
     if (fp && !fp.tags.includes(TAG)) return nein('shopify-fehler');
     if (fp) {
       if (fp.publiziert === false && !(await veroeffentliche(fp.id))) return nein('shopify-fehler');
-      const c = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [variante] })).productVariantsBulkCreate;
+      const anlegen = async (v) => (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [v] })).productVariantsBulkCreate;
+      // Ohne eigenes Bild zeigt der Warenkorb das Produktbild, also die zuerst angefragte Farbe. Ein Bildfehler
+      // haelt den Kauf nie auf: dann ohne Bild anlegen, der Nachtlauf (neuSetzen) traegt es nach.
+      const mediaId = farbbildId(farbe, farbe?.product);
+      let c = mediaId ? await anlegen({ ...variante, mediaId }).catch(() => null) : null;
+      if (!c || c.userErrors.length) c = await anlegen(variante);
       if (c.userErrors.length) return nein('shopify-fehler');
       id = c.productVariants[0].id;
     } else {
@@ -344,10 +356,13 @@ const FP_PRODUKTE = `query($after: String) { products(first: 20, after: $after, 
   pageInfo { hasNextPage endCursor }
   nodes { id handle tags quelle: metafield(namespace: "festpreis", key: "quelle") { value } }
 } }`;
-const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { variants(first: 100, after: $after) {
+const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { featuredMedia { id } variants(first: 100, after: $after) {
   pageInfo { hasNextPage endCursor }
-  nodes { id sku price compareAtPrice }
+  nodes { id sku price compareAtPrice media(first: 1) { nodes { id } } }
 } } }`;
+const FARBBILDER = `query Farbbilder($handle: String!) { quelle: productByIdentifier(identifier: { handle: $handle }) {
+  featuredMedia { id } variants(first: 100) { nodes { id media(first: 1) { nodes { id } } } }
+} }`;
 
 /**
  * Aktionsende und Preisaenderungen: Eine Festpreis-Variante behaelt ihren Preis, bis sie neu
@@ -356,12 +371,15 @@ const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { varia
  * jede vorhandene Variante mit derselben Rechnung neu und setzt abweichende Preise.
  * Er loescht nichts. Varianten, deren Quelle nicht mehr rechenbar ist (Produkt oder Farbe weg,
  * Mass ausserhalb der Grenzen), bleiben unveraendert und werden gezaehlt.
+ * Derselbe Lauf setzt an jeder Variante, die nicht das Bild ihrer Farbe zeigt, dieses Bild (`bilder`). Ein
+ * Bildfehler steht in `bildFehler` und haelt keinen Preis auf.
  * @param {(query: string, variables?: object) => Promise<object>} admin
- * @param {{heute: string, schreiben?: boolean}} opt  ohne `schreiben` nur zaehlen
- * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array}>}
+ * @param {{heute: string, schreiben?: boolean, nurBilder?: boolean}} opt  ohne `schreiben` nur zaehlen;
+ *   `nurBilder` laesst die Preise aus
+ * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array, bilder:Array, bildFehler:Array}>}
  */
 export async function neuSetzen(admin, opt) {
-  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [] };
+  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [], bilder: [], bildFehler: [] };
   let after = null;
   for (let seite = 0; seite < 200; seite += 1) {
     const p = (await admin(FP_PRODUKTE, { after })).products;
@@ -370,13 +388,17 @@ export async function neuSetzen(admin, opt) {
       bericht.produkte += 1;
       const daten = await admin(DATEN, { handle: fp.quelle.value, kettel: KETTEL_HANDLE });
       const aenderungen = [];
+      const gezeigt = []; // { id, sku, quellvariante, mediaId } - Bild, das der Warenkorb heute zeigt
       let va = null;
       for (let vs = 0; vs < 30; vs += 1) {
-        const v = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product.variants;
+        const seiteP = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product;
+        const v = seiteP.variants;
         for (const x of v.nodes) {
           const m = festpreisSkuLesen(x.sku);
           if (!m) continue;
           bericht.varianten += 1;
+          gezeigt.push({ id: x.id, sku: x.sku, quellvariante: m.variante, mediaId: farbbildId(x, seiteP) });
+          if (opt.nurBilder) continue;
           const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l, radius: m.radius }, opt.heute, fp.tags.includes('tp-rollen-festpreis') && fp.handle === rollenHandle(x.sku));
           if (!b.ok) { bericht.nichtRechenbar.push({ sku: x.sku, grund: b.grund }); continue; }
           const soll = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
@@ -394,11 +416,32 @@ export async function neuSetzen(admin, opt) {
           if (u.userErrors.length) bericht.fehler.push({ produkt: fp.handle, meldung: u.userErrors.map((e) => e.message).join('; ') });
         }
       }
+      try {
+        await bilderSetzen(admin, fp, gezeigt, opt, bericht);
+      } catch (e) {
+        bericht.bildFehler.push({ produkt: fp.handle, meldung: e.message });
+      }
     }
     if (!p.pageInfo.hasNextPage) break;
     after = p.pageInfo.endCursor;
   }
   return bericht;
+}
+
+async function bilderSetzen(admin, fp, gezeigt, opt, bericht) {
+  if (!gezeigt.length) return;
+  const quelle = (await admin(FARBBILDER, { handle: fp.quelle.value })).quelle;
+  const soll = new Map((quelle?.variants.nodes ?? []).map((v) => [v.id.split('/').pop(), farbbildId(v, quelle)]));
+  // Farbe an der Quelle geloescht oder ohne Bild: nichts anfassen.
+  const falsch = gezeigt.filter((x) => soll.get(x.quellvariante) && soll.get(x.quellvariante) !== x.mediaId);
+  for (let i = 0; i < falsch.length; i += 50) {
+    const teil = falsch.slice(i, i + 50);
+    if (opt.schreiben) {
+      const u = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }', { p: fp.id, v: teil.map((x) => ({ id: x.id, mediaId: soll.get(x.quellvariante) })) })).productVariantsBulkUpdate;
+      if (u.userErrors.length) throw new Error(u.userErrors.map((e) => e.message).join('; '));
+    }
+    bericht.bilder.push(...teil.map((x) => x.sku));
+  }
 }
 
 // Pilot hinter ROLLEN_BUNDLE. Kein Bundle in einem Bundle: dieselbe physische
