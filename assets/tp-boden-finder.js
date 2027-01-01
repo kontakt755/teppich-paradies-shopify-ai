@@ -890,7 +890,7 @@
     ziel.setAttribute('aria-busy', 'true');
     ziel.textContent = '';
     zimmerZiel.textContent = '';
-    weiterKnopf.disabled = !this.s.optiken.length;
+    weiterKnopf.disabled = !this.s.optiken.length && !this.s.zimmer.length;
     // Zaehlen nur mit den Farben: die Optik-Zahlen sollen nicht von der
     // eigenen Auswahl abhaengen, die Raum-Zahlen nicht vom Raum.
     var nr = this.frageNr = (this.frageNr || 0) + 1;
@@ -928,12 +928,12 @@
         knopf.addEventListener('click', function () {
           self.s.optiken = umschalten(self.s.optiken, { value: w.value, label: n.name || w.label });
           knopf.setAttribute('aria-pressed', enthaelt(self.s.optiken, w.value) ? 'true' : 'false');
-          weiterKnopf.disabled = !self.s.optiken.length;
+          weiterKnopf.disabled = !self.s.optiken.length && !self.s.zimmer.length;
           self.zaehlerZeigen('optik');
         });
         ziel.appendChild(knopf);
       });
-      weiterKnopf.disabled = !self.s.optiken.length;
+      weiterKnopf.disabled = !self.s.optiken.length && !self.s.zimmer.length;
       zimmerBox.hidden = !zimmer.length;
       zimmer.forEach(function (w) {
         var chip = el('button', 'tp-bf-chip', w.label);
@@ -942,6 +942,8 @@
         chip.addEventListener('click', function () {
           self.s.zimmer = umschalten(self.s.zimmer, { value: w.value, label: w.label });
           chip.setAttribute('aria-pressed', enthaelt(self.s.zimmer, w.value) ? 'true' : 'false');
+          // Nur der Raum reicht: ohne Optik zaehlen alle Optiken.
+          weiterKnopf.disabled = !self.s.optiken.length && !self.s.zimmer.length;
           self.zaehlerZeigen('optik');
         });
         zimmerZiel.appendChild(chip);
@@ -1474,6 +1476,7 @@
     var text = 'Hallo, ich suche ' + (this.s.art ? this.s.art.titel : 'einen Boden');
     if (this.s.farben.length) text += ' in ' + oderListe(namenVon(this.s.farben));
     if (this.s.optiken.length) text += ', ' + oderListe(namenVon(this.s.optiken));
+    if (this.s.zimmer.length) text += ', ' + (this.s.zimmerName || 'Raum') + ': ' + namenVon(this.s.zimmer).join(', ');
     if (this.raum()) text += ' für einen Raum von ca. ' + this.raumText();
     else if (this.raumText()) text += ' für ' + this.raumText();
     if (this.preisText()) text += ', ' + this.preisText();
@@ -1512,7 +1515,7 @@
       this.masseAuto = masseNeu;
     }
     var hinweis = this.q('[data-bf-uebernahme]');
-    var hatAngaben = this.s.art && (this.s.farben.length || this.s.optiken.length || this.preisText() || this.raumText());
+    var hatAngaben = this.s.art && (this.s.farben.length || this.s.optiken.length || this.s.zimmer.length || this.preisText() || this.raumText());
     hinweis.hidden = !hatAngaben;
     if (hatAngaben) {
       hinweis.textContent = 'Ihre Angaben aus dem Finder schicken wir mit: ' + this.zusammenfassung().split('\n').join(' · ');

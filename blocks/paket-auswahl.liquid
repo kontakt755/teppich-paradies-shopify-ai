@@ -1133,6 +1133,16 @@
       }
     }
 
+    // Klick kam aus der klebenden Leiste: Meldung ins Bild holen.
+    // 100 px Rand, damit Kopfzeile und Leiste sie nicht verdecken.
+    function meldungInsBild() {
+      const { top, bottom } = cartMessage.getBoundingClientRect();
+      if (top < 100 || bottom > window.innerHeight - 100) {
+        const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        cartMessage.scrollIntoView({ block: 'center', behavior: ruhig ? 'instant' : 'smooth' });
+      }
+    }
+
     async function addToCart() {
       // Letzte Prüfung direkt aus dem Feld, unabhängig davon, ob Blur bereits
       // ausgelöst wurde (z.B. Eingabe -> sofortiger Klick ohne Fokuswechsel).
@@ -1177,18 +1187,13 @@
         kaufen: addToCart,
         gescheitert: function () {
           setMessage('Produkt konnte nicht hinzugefügt werden.', true); // sagt sich selbst an
-          // Klick kam aus der klebenden Leiste: Meldung ins Bild holen.
-          // 100 px Rand, damit Kopfzeile und Leiste sie nicht verdecken.
-          const { top, bottom } = cartMessage.getBoundingClientRect();
-          if (top < 100 || bottom > window.innerHeight - 100) {
-            const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            cartMessage.scrollIntoView({ block: 'center', behavior: ruhig ? 'instant' : 'smooth' });
-          }
+          meldungInsBild();
         },
       })) return;
 
       if (!variantId) {
         setMessage('Variante konnte nicht gefunden werden.', true);
+        meldungInsBild();
         return;
       }
 
@@ -1275,6 +1280,7 @@
         }
       } catch (error) {
         setMessage(error.grund || 'Produkt konnte nicht hinzugefügt werden.', true);
+        meldungInsBild();
         addToCartButton.disabled = false;
         addToCartButton.textContent = 'In den Warenkorb';
       }

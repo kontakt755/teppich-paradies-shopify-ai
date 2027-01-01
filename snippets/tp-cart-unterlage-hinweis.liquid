@@ -31,6 +31,9 @@
     assign tcu_art = tcu_item.product.metafields.service.einfassung.value | strip | downcase
     if tcu_arten contains tcu_art
       assign tcu_teppich = true
+    elsif tcu_item.product.tags contains 'tp-festpreis' or tcu_item.product.tags contains 'tp-rollen-festpreis'
+      # Festpreis-Zeile (apps/tp-festpreis): verstecktes Hilfsprodukt ohne Typ und Metafelder, immer gekettelt.
+      assign tcu_teppich = true
     endif
   endfor
 
