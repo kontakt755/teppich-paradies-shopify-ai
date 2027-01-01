@@ -100,7 +100,9 @@ const seite = (weg, kurzeFrist) => `<!doctype html><html lang="de"><head><meta c
   <style>[hidden],.hidden{display:none!important}</style><script type="importmap">${importmap}</script>
   <script>window.Theme={routes:{},translations:{}};window.Shopify={};window.ereignisse=[];
   const warte=window.setTimeout;window.setTimeout=(f,ms,...a)=>warte(f,ms>=2500?300:ms,...a);
-  ${kurzeFrist ? 'const frist=AbortSignal.timeout;AbortSignal.timeout=()=>frist.call(AbortSignal,1000);' : ''}
+  // Nur das Einlegen (20 s) gibt frueh auf. Das Nachsehen im Warenkorb behaelt seine 8 s: Mit 1 s
+  // scheiterte es beim Kaltstart des Browsers im vollen Testlauf (Deploy-Abbruch am 01.01.2027).
+  ${kurzeFrist ? 'const frist=AbortSignal.timeout;AbortSignal.timeout=(ms)=>frist.call(AbortSignal,ms>=20000?1000:ms);' : ''}
   // Knopf und Meldung wechseln nach 300 ms zurueck: mitschreiben statt im richtigen Augenblick hinsehen.
   window.texte=[];new MutationObserver(()=>document.querySelectorAll('${WEGE[weg].knopf},${WEGE[weg].meldung ?? WEGE[weg].knopf}').forEach((n)=>window.texte.push(n.textContent))).observe(document,{subtree:true,childList:true,characterData:true});
   for(const e of ['cart:update','cart:error','tp:rechner-warenkorb'])document.addEventListener(e,()=>window.ereignisse.push(e));</script></head>

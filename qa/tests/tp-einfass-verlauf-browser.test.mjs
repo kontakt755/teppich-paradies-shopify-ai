@@ -31,7 +31,8 @@ const farbskript = (geladen) => liquid.parseAndRenderSync(farbblock.slice(farbSt
 });
 
 // spaet: Die Farbwahl meldet sich erst nach dem Konfigurator an (wie nach einem neu geladenen
-// Abschnitt). Dann entscheidet allein "capture", dass sie die Adresse zuerst richtigstellt.
+// Abschnitt). In WebKit stellt sie dank "capture" trotzdem zuerst die Adresse richtig, in Chromium
+// ist der Konfigurator vorher dran: Dort zaehlt, dass sie die sichtbare Farbe danach noch meldet.
 function seite(suche, spaet) {
   const geladen = VARIANTEN.find((v) => String(v.id) === new URLSearchParams(suche).get('variant')) ?? VARIANTEN[0];
   const daten = {
@@ -147,7 +148,12 @@ async function aufSeite(browser, breite, pruefung, { spaet = false } = {}) {
       const { anker, ...ist } = await stand();
       assert.deepEqual(ist, soll, wo);
     };
-    const farbe = (name) => page.locator(`color-swatch-picker-x input[value="${name}"]`).check();
+    // Der Konfigurator rechnet 120 ms nach der Farbwahl noch einmal. Erst danach weiter: Lief dieser
+    // Nachlauf erst nach dem Zurueck, verdeckte er am 01.01.2027 einen falschen Preis (424 statt 544 €).
+    const farbe = async (name) => {
+      await page.locator(`color-swatch-picker-x input[value="${name}"]`).check();
+      await page.evaluate(() => new Promise((fertig) => { setTimeout(fertig, 200); }));
+    };
     const ergebnis = await pruefung({ page, gesendet, laden, tippen, stand, allesGleich, farbe });
     assert.deepEqual(fehler, [], 'keine Skriptfehler');
     return ergebnis;
