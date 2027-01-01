@@ -463,6 +463,9 @@
     var fenster = document.getElementById('shopify-pc__banner');
     var dialog = document.getElementById('shopify-pc__prefs__dialog');
     if (!fenster || !fenster.getClientRects().length || (dialog && dialog.getClientRects().length)) return;
+    /* Liegt schon ein eigener Dialog offen (Boden-Finder, Zoom), ist das Cookie-Fenster
+       fuer den Browser gesperrt: dann gehoert die Tastatur dem Dialog. */
+    if (document.querySelector('dialog[open]')) return;
     var ziele = Array.from(fenster.querySelectorAll('a[href], button'));
     if (!ziele.length) return;
     if (ausloesen) {
