@@ -89,15 +89,18 @@ async function laden(browser, { korb: start = [...MASS, STUECK], antworten = [],
       return route.fulfill({ json: { items: [], sections: { korb: abschnitt(korb) } } }).catch(() => {});
     }
     // "Zur Kasse": Shopify uebernimmt erst die Mengen aus dem Formular. Kennt es eine Zeile
-    // nicht mehr, antwortet es mit 422 und aendert nichts (gemessen 17.12.2026, siehe
-    // snippets/quantity-selector.liquid).
+    // nicht mehr, antwortet es mit 422, wenn der Warenkorb leer ist oder zugleich eine andere
+    // Menge abweicht; sonst geht es weiter. Ohne Mengen und leer: Startseite (gemessen 31.12.2026).
     if (url.pathname === '/cart' && request.method() === 'POST') {
       const updates = Object.fromEntries([...new URLSearchParams(request.postData() ?? '')]
         .filter(([k]) => k.startsWith('updates[')).map(([k, v]) => [k.slice(8, -1), Number(v)]));
       s.formular.push(updates);
       if (halten === 'kasse') await tor;
-      if (Object.keys(updates).some((key) => !korb.some((z) => z.key === key))) return route.fulfill({ status: 422, ...html('<h1>422</h1>') }).catch(() => {});
+      const fremd = Object.keys(updates).some((key) => !korb.some((z) => z.key === key));
+      const weichtAb = korb.some((z) => z.key in updates && updates[z.key] !== z.menge);
+      if (fremd && (!korb.length || weichtAb)) return route.fulfill({ status: 422, ...html('<h1>422</h1>') }).catch(() => {});
       setzen(updates);
+      if (!korb.length) return route.fulfill(html('<h1>Startseite</h1>')).catch(() => {});
       s.kasse.push(s.inhalt());
       return route.fulfill(html('<h1>Kasse</h1>')).catch(() => {});
     }
