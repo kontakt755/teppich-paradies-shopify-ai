@@ -57,7 +57,7 @@ test('Ausblenden bleibt moeglich: Schublade (scroll-lock), Warenkorbwache, Verka
 });
 
 // Tastatur: das echte Skript aus der Datei, mit nachgebauter Seite
-const tab = ({ fokus = 'seite', shiftKey = false, offen = true, dialogOffen = false, key = 'Tab' } = {}) => {
+const tab = ({ fokus = 'seite', shiftKey = false, offen = true, dialogOffen = false, eigenerDialog = false, key = 'Tab' } = {}) => {
   const skript = /<script>([\s\S]*?)<\/script>/.exec(quelle)[1];
   let horcher, verhindert = false, gestoppt = false, ziel = null;
   const el = (name) => ({ name, focus: () => { ziel = name; } });
@@ -68,6 +68,7 @@ const tab = ({ fokus = 'seite', shiftKey = false, offen = true, dialogOffen = fa
     activeElement: ziele.find((z) => z.name === fokus) ?? el('seite'),
     addEventListener: (_, f, fangphase) => { assert.equal(fangphase, true); horcher = f; },
     getElementById: (id) => (id === 'shopify-pc__banner' ? hinweis : flaeche(dialogOffen)),
+    querySelector: (wahl) => { assert.equal(wahl, 'dialog[open]'); return eigenerDialog ? {} : null; },
   };
   vm.runInNewContext(skript, { document });
   horcher({ key, shiftKey, preventDefault: () => { verhindert = true; }, stopPropagation: () => { gestoppt = true; } });
@@ -92,6 +93,10 @@ test('Tab bleibt unberuehrt: Fenster zu, Einstellungsdialog offen, andere Taste'
     assert.equal(tab({ key, offen: false }), null);
     assert.equal(tab({ key, dialogOffen: true }), null);
   }
+});
+
+test('Eigener Dialog liegt schon offen (Boden-Finder): Tastatur gehoert dem Dialog', () => {
+  for (const key of ['Tab', 'Enter', ' ']) assert.equal(tab({ key, eigenerDialog: true }), null);
 });
 
 test('Enter und Leertaste loesen hinter dem Fenster nichts aus, im Fenster wirken sie normal', () => {
