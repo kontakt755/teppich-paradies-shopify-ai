@@ -27,6 +27,18 @@ test('pruefziele: je Artikelnummer (A) bzw. Seite (C/D/E), Archiviertes faellt w
   assert.deepEqual(z.ohneOnline, { B: 1 });
 });
 
+test('pruefziele: Kollektionsseiten von D werden ohne Farbnummer geprueft, Produktseiten mit', () => {
+  const z = pruefziele([{ handle: 'testteppich-d', status: 'ACTIVE', varianten: [
+    v({ lieferant: 'D', farbnummer: '993', url: 'https://lieferant-d.example/de/content/testlinie' }),
+    v({ lieferant: 'D', farbnummer: '055', url: 'https://lieferant-d.example/de/p/J-1-055' }),
+  ] }]);
+  assert.deepEqual(z.D.map(x => x.kennung), [null, '055']);
+  const seite = { code: 200, body: '<h1>Testlinie</h1>' };
+  assert.equal(bewerteSeite('D', { ...seite, kennung: z.D[0].kennung }).ergebnis, 'ok');
+  assert.equal(bewerteSeite('D', { ...seite, kennung: z.D[1].kennung }).ergebnis, 'verdacht');
+  assert.equal(bewerteSeite('D', { code: 410, kennung: z.D[0].kennung }).ergebnis, 'fehlt');
+});
+
 test('bewerteSeite: Fehlcodes je Lieferant, Auslauf-Woerter mit Wortgrenze, fehlende Kennung', () => {
   assert.equal(bewerteSeite('C', { code: 500 }).ergebnis, 'fehlt');
   assert.equal(bewerteSeite('E', { code: 500 }).ergebnis, 'fehler');
