@@ -1,11 +1,12 @@
 // #1283: Zusatzfeed Teppich nach Mass (scripts/teppich-nach-mass-feed.mjs). Geprueft wird
 // die Logik ohne Netz: Seite auswerten, Endpreis wie im Konfigurator nachrechnen, jede
 // Abweichung als ausgelassene Zeile melden statt zu schaetzen, Feed-Formate.
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   argumente, seiteAuswerten, beispielAngebote, konfiguratorPreis, zeilenFuerProdukt,
-  csv, tsv, googleZeile, metaZeile, GOOGLE_SPALTEN, META_SPALTEN, TNM_SPALTEN, tnmZeile, bearbeitungstage, PRODUKTE_QUERY, adminLaden, AUS_STANDARD, katalogAusJson, feedErzeugen, abrufTaktung,
+  csv, tsv, googleZeile, metaZeile, GOOGLE_SPALTEN, META_SPALTEN, TNM_SPALTEN, tnmZeile, bearbeitungstage, WUNSCHMASS, PRODUKTE_QUERY, adminLaden, AUS_STANDARD, katalogAusJson, feedErzeugen, abrufTaktung,
 } from '../../scripts/teppich-nach-mass-feed.mjs';
 import { holen, Keks } from '../../scripts/teppich-basis-daten.mjs';
 import { vorbereiten } from '../../operations/scripts/feed-tnm-abruf.mjs';
@@ -321,6 +322,21 @@ test('ohne eindeutige Wochenspanne keine Bearbeitungszeit: die Kontoeinstellung 
     'ca. 6–4 Wochen', 'ca. 0–1 Wochen', 'ca. 20–30 Wochen']) assert.equal(bearbeitungstage(text), null, String(text));
 });
 
+test('eine einzelne Wochenzahl trifft genau diese Woche', () => {
+  assert.deepEqual(bearbeitungstage('ca. 3 Wochen'), { min: 11, max: 13 });
+  for (const text of ['ca. 0 Wochen', 'ca. 1 Wochen', 'ca. 20 Wochen']) assert.equal(bearbeitungstage(text), null, text);
+});
+
+test('Vorlage wunschmass-fertig ohne Metafeld: dieselbe Spanne, die der Shop dort zeigt', () => {
+  assert.deepEqual(bearbeitungstage('', 'wunschmass-fertig'), { min: 8, max: 10 });
+  assert.deepEqual(bearbeitungstage(undefined, 'wunschmass-fertig'), { min: 8, max: 10 });
+  assert.equal(bearbeitungstage('', 'einfassung'), null);
+  assert.equal(bearbeitungstage('ca. 5–8 Werktage inkl. Ketteln', 'wunschmass-fertig'), null);
+  assert.deepEqual(bearbeitungstage('ca. 4–6 Wochen', 'wunschmass-fertig'), { min: 18, max: 26 });
+  const shop = fs.readFileSync(new URL('../../snippets/tp-mass-lieferzeit.liquid', import.meta.url), 'utf8');
+  assert.ok(shop.includes(`'${WUNSCHMASS.min}–${WUNSCHMASS.max} Werktage'`), 'Text im Shop und Feed laufen auseinander');
+});
+
 test('Google-Zeile des Teppichfeeds haengt zwei Spalten an; leer ohne Wochenangabe', () => {
   assert.deepEqual(TNM_SPALTEN, [...GOOGLE_SPALTEN, 'min_handling_time', 'max_handling_time']);
   assert.deepEqual(tnmZeile({ bearbeitung: { min: 18, max: 26 } }).slice(-2), [18, 26]);
@@ -330,6 +346,7 @@ test('Google-Zeile des Teppichfeeds haengt zwei Spalten an; leer ohne Wochenanga
 
 test('Katalogabfrage liest das Lieferzeitfeld und gibt es an jede Zeile weiter', async () => {
   assert.match(PRODUKTE_QUERY, /lieferzeit: metafield\(namespace: "service", key: "lieferzeit"\) \{ value \}/);
+  assert.match(PRODUKTE_QUERY, /\btemplateSuffix\b/);
 });
 
 test('kein Rechteck und keine Beispielgroesse auf der Seite: Produkt bleibt bewusst draussen, kein Fehler, zaehlt nicht als erwartete Variante (#2929)', async () => {
