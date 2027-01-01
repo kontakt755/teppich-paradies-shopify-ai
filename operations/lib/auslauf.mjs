@@ -59,7 +59,10 @@ export function pruefziele(produkte = []) {
         z.handles.add(p.handle);
         ziele.A.set(e.artikelnummer, z);
       } else if (ziele[lf] && e.url) {
-        const kennung = lf === 'C' ? e.artikelnummer : e.farbnummer;
+        // Kollektionsseiten von D (/content/, 1.1.2027 belegt) nennen keine Farbnummern: Dort zaehlt nur, ob es die
+        // Seite noch gibt (sonst 410). Mit Farbnummer meldete der Lauf jede Woche 11 falsche Verdachtsfaelle.
+        const kollektionsseite = lf === 'D' && String(e.url).includes('/content/');
+        const kennung = lf === 'C' ? e.artikelnummer : kollektionsseite ? null : e.farbnummer;
         const z = ziele[lf].get(e.url) || { kennung: kennung || null, url: e.url, handles: new Set() };
         z.handles.add(p.handle);
         ziele[lf].set(e.url, z);
