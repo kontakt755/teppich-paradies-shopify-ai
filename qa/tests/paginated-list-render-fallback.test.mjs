@@ -21,6 +21,10 @@ function setup(renderPage, page = 1) {
     assign: url => navigations.push(url),
   };
   let onIntersection;
+  const document = {
+    addEventListener: (name, callback) => listeners.set(name, callback),
+    removeEventListener: name => listeners.delete(name),
+  };
   class Component {
     connectedCallback() {}
     disconnectedCallback() {}
@@ -47,10 +51,7 @@ function setup(renderPage, page = 1) {
         return { querySelector: () => match ? { querySelectorAll: () => [{ dataset: { page: match[1] } }] } : null };
       }
     },
-    document: {
-      addEventListener: (name, callback) => listeners.set(name, callback),
-      removeEventListener: name => listeners.delete(name),
-    },
+    document,
     window: { location, scrollY: 150, scrollTo() {} },
     history: { state: null, replaceState: (state, unused, url) => { historyUrls.push(url); location.href = url; } },
   });
@@ -68,7 +69,7 @@ function setup(renderPage, page = 1) {
   list.refs = { grid, cards: [firstCard], viewMoreNext: {}, viewMorePrevious: {} };
   list.connectedCallback();
   return {
-    list, location, navigations, historyUrls, added,
+    list, location, navigations, historyUrls, added, document,
     intersect: async (direction, { ohneVerlassen = false } = {}) => {
       // Die Vorseite kommt erst, nachdem die Marke einmal aus dem Bild war (Aufgabe 3024).
       if (direction === 'previous' && !ohneVerlassen) {
@@ -185,6 +186,57 @@ test('Einstieg auf Seite 2: die Vorseite wird nicht sofort eingesetzt, erst nach
   await state.intersect('previous');
   assert.equal(state.added.length, 1);
   assert.equal(state.added[0].dataset.page, '1');
+});
+
+// ─── Blaetterlink unter dem Raster (Aufgabe 3531) ─────────────────────
+// Im Quelltext steht der Link auf die naechste Seite. Laedt das Raster Seiten nach,
+// zeigt er auf die naechste noch nicht geladene; nach der letzten entfaellt er.
+function mitBlaetterlink(page) {
+  const state = setup(async (id, cache, url) => pageHTML(Number(url.searchParams.get('page'))), page);
+  const link = {
+    href: `/search?page=${page + 1}`, entfernt: false,
+    setAttribute(name, value) { this[name] = value; },
+    remove() { this.entfernt = true; delete state.list.refs.tpBlaetterlink; },
+  };
+  state.list.refs.tpBlaetterlink = link;
+  return { state, link };
+}
+
+test('Blaetterlink: nach dem Nachladen zeigt er auf die naechste noch nicht geladene Seite, Suche und Filter bleiben', async () => {
+  const { state, link } = mitBlaetterlink(1);
+  await flush();
+  await state.intersect('next');
+  assert.equal(link.href, '/search?q=grauer+Teppichboden&type=product&filter.color=grau&filter.color=beige&sort_by=relevance&page=3');
+  await state.intersect('next');
+  assert.equal(new URL(link.href, 'https://shop.test').searchParams.get('page'), '4');
+  assert.equal(link.entfernt, false);
+});
+
+test('Blaetterlink: ist die letzte Seite geladen, entfaellt er', async () => {
+  const { state, link } = mitBlaetterlink(3);
+  await flush();
+  await state.intersect('next');
+  assert.equal(state.added.length, 1);
+  assert.equal(link.entfernt, true);
+});
+
+test('Blaetterlink: steht der Fokus darauf, bleibt er stehen statt den Fokus an den Seitenanfang zu werfen', async () => {
+  const { state, link } = mitBlaetterlink(3);
+  state.document.activeElement = link;
+  await flush();
+  await state.intersect('next');
+  assert.equal(state.added.length, 1);
+  assert.equal(link.entfernt, false);
+  assert.equal(link.href, '/search?page=4', 'zeigt weiter auf die letzte Seite');
+});
+
+test('Blaetterlink: das Zurueckblaettern laesst ihn unveraendert, ohne Link laeuft das Nachladen wie bisher', async () => {
+  const { state, link } = mitBlaetterlink(2);
+  await flush();
+  await state.intersect('previous');
+  assert.equal(state.added[0].dataset.page, '1');
+  assert.equal(link.href, '/search?page=3');
+  assert.equal(link.entfernt, false);
 });
 
 // ─── Zurueck vom Produkt (Shop-Pruefung 2026-12-22) ───────────────────

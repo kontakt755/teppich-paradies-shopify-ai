@@ -63,6 +63,12 @@ class CartItemsComponent extends Component {
   // TP Netzfehler: Ein Entfernen blieb ohne Antwort, die Zeile kann im Shop schon weg sein.
   #entfernenUngewiss = false;
 
+  /**
+   * Dasselbe fuer eine Menge: Im Shop kann schon die neue stehen, gezeigt wird die alte.
+   * @type {Set<string>} Keys der betroffenen Zeilen
+   */
+  #mengeUngewiss = new Set();
+
   connectedCallback() {
     super.connectedCallback();
 
@@ -124,7 +130,7 @@ class CartItemsComponent extends Component {
     // einem Entfernen schon veraltet sein.
     const row = event.target instanceof Element ? event.target.closest('[data-key]') : null;
     const key =
-      (row instanceof HTMLElement && row.dataset.key) || this.refs.cartItemRows?.[cartLine - 1]?.dataset.key;
+      (row instanceof HTMLElement && row.dataset.key) || this.#zeilen[cartLine - 1]?.dataset.key;
     if (!key) return;
 
     clearTimeout(this.#mengenTimer.get(key)?.timer);
@@ -152,7 +158,8 @@ class CartItemsComponent extends Component {
    */
   #mengeAendern(key, quantity) {
     // Die Zeilennummer erst jetzt bestimmen: inzwischen kann eine Zeile weg sein.
-    const line = (this.refs.cartItemRows ?? []).findIndex((row) => row.dataset.key === key) + 1;
+    const zeilen = this.#zeilen;
+    const line = zeilen.findIndex((row) => row.dataset.key === key) + 1;
     if (!line) return;
 
     if (quantity === 0) {
@@ -165,9 +172,7 @@ class CartItemsComponent extends Component {
       quantity,
       action: 'change',
     });
-    const lineItemRow = this.refs.cartItemRows[line - 1];
-
-    if (!lineItemRow) return;
+    const lineItemRow = zeilen[line - 1];
 
     const textComponent = /** @type {TextComponent | undefined} */ (lineItemRow.querySelector('text-component'));
     textComponent?.shimmer();
@@ -179,11 +184,11 @@ class CartItemsComponent extends Component {
    * @param {Event} [event]
    */
   onLineItemRemove(line, event) {
-    // Die Zeile am Knopf selbst bestimmen: component.js beobachtet Aenderungen erst, wenn der
-    // Browser Leerlauf hat. Davor kennt refs noch die schon entfernte Zeile, und die Nummer im
-    // Knopf traefe den Artikel davor.
+    // Die Zeile am Knopf selbst bestimmen: Die Nummer im Knopf kann nach einem Entfernen
+    // veraltet sein und traefe den Artikel davor.
+    const zeilen = this.#zeilen;
     const angetippt = event?.target instanceof Element ? event.target.closest('[data-key]') : null;
-    const cartItemRowToRemove = angetippt instanceof HTMLElement ? angetippt : this.refs.cartItemRows[line - 1];
+    const cartItemRowToRemove = angetippt instanceof HTMLElement ? angetippt : zeilen[line - 1];
 
     // Gruppen-Bindung: Zeilen mit derselben _Gruppe (Teppich + Kettelservice,
     // Teppichboden + Fussleiste/Haftunterlage) gehen gemeinsam - sonst bleibt
@@ -192,14 +197,14 @@ class CartItemsComponent extends Component {
     // snippets/tp-cart-gruppe.liquid.
     const gruppenKeys = cartItemRowToRemove ? this.#gruppenKeys(cartItemRowToRemove) : [];
     const gruppenRows = gruppenKeys.length > 1
-      ? this.refs.cartItemRows.filter((row) => gruppenKeys.includes(row.dataset.key ?? ''))
+      ? zeilen.filter((row) => gruppenKeys.includes(row.dataset.key ?? ''))
       : [];
 
     const rowsToRemove = cartItemRowToRemove
       ? [
           cartItemRowToRemove,
           // Get all nested lines of the row to remove
-          ...this.refs.cartItemRows.filter((row) => row.dataset.parentKey === cartItemRowToRemove.dataset.key),
+          ...zeilen.filter((row) => row.dataset.parentKey === cartItemRowToRemove.dataset.key),
           ...gruppenRows.filter((row) => row !== cartItemRowToRemove),
         ]
       : [];
@@ -208,7 +213,7 @@ class CartItemsComponent extends Component {
       clearTimeout(this.#mengenTimer.get(row.dataset.key ?? '')?.timer);
       this.#mengenTimer.delete(row.dataset.key ?? '');
     });
-    const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === this.refs.cartItemRows.length;
+    const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === zeilen.length;
     const focusEmptyCart = isEmptyCart && this.contains(document.activeElement);
     const rueckweg = cartItemRowToRemove ? this.#rueckwegMerken(rowsToRemove, isEmptyCart) : undefined;
     const fokus = isEmptyCart ? undefined : this.#fokusZiel(rowsToRemove);
@@ -372,6 +377,7 @@ class CartItemsComponent extends Component {
         await morphSection(this.sectionId, parsedResponseText.sections[this.sectionId], { mode: this.isDrawer ? 'hydration' : 'full' });
         this.#gezeichnet++;
         this.#entfernenUngewiss = false;
+        this.#mengeUngewiss.clear();
         this.#meldungen.delete(key ?? '');
         this.#meldungenZeigen();
 
@@ -387,6 +393,7 @@ class CartItemsComponent extends Component {
         console.error(error);
         this.#kasseAbbrechen(); // Ausgang unbekannt: nie von selbst zur Kasse
         if (config.rueckweg) this.#entfernenUngewiss = true;
+        else if (key) this.#mengeUngewiss.add(key);
         if (antwortGelesen) return;
         // Nach 20 s ohne Antwort (Chromium TimeoutError, Safari AbortError) kann die Aenderung
         // gespeichert sein: Stand zurueck, aber keine Meldung, die das Gegenteil behauptet.
@@ -548,6 +555,7 @@ class CartItemsComponent extends Component {
         if (abruf.neu) return;
         this.#veraltet = false;
         this.#entfernenUngewiss = false;
+        this.#mengeUngewiss.clear();
         this.#meldungenZeigen();
         // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
         if (mengen() !== vorher) this.#kasseAbbrechen();
@@ -583,6 +591,9 @@ class CartItemsComponent extends Component {
    */
   #fremderStand() {
     this.#gezeichnet++;
+    // Das Zeichnen nimmt auch den Ladekreis weg. Ohne ihn zaehlte die Messung
+    // (snippets/tp-funnel-events.liquid) den naechsten Tipp auf "Zur Kasse" noch einmal.
+    if (this.#kasseWartet || this.#kasseTimer) this.querySelector('.cart__checkout-button')?.setAttribute('aria-busy', 'true');
     if (!this.#veraltet) return;
     this.#neuHolen(); // die Antwort eines laufenden Abrufs kann aelter sein
     this.#kasseAbbrechen(); // getippt wurde auf den Inhalt davor
@@ -596,7 +607,7 @@ class CartItemsComponent extends Component {
    * @returns {string[]}
    */
   #gruppenKeys(row) {
-    const zeilen = this.refs.cartItemRows.map((r) => ({
+    const zeilen = this.#zeilen.map((r) => ({
       key: r.dataset.key ?? '',
       properties: { _Gruppe: r.querySelector('[data-tp-gruppe]')?.getAttribute('data-tp-gruppe') ?? '' },
       abwaehlbar: !!r.querySelector('[data-tp-abwaehlbar]:not([data-tp-abwaehlbar=""])'),
@@ -670,6 +681,16 @@ class CartItemsComponent extends Component {
     }
   }
 
+  /**
+   * Alle Zeilen, wie sie gerade dastehen. Nicht refs.cartItemRows: component.js beobachtet
+   * Aenderungen erst, wenn der Browser Leerlauf hatte. Davor fehlten gerade dazugekommene
+   * Zeilen; ein Teppich nach Mass ging dann ohne seinen Kettelservice, und der sperrte die Kasse.
+   * @returns {HTMLElement[]}
+   */
+  get #zeilen() {
+    return [...this.querySelectorAll('[ref="cartItemRows[]"]')];
+  }
+
   /** @param {string} key */
   #zeile(key) {
     return [...this.querySelectorAll('[data-key]')].find((row) => row.getAttribute('data-key') === key);
@@ -688,7 +709,7 @@ class CartItemsComponent extends Component {
     let zuletzt = document.activeElement;
     let woanders = false;
     if (!this.isDrawer || !rows.some((row) => row.contains(zuletzt))) return;
-    const alle = this.refs.cartItemRows ?? [];
+    const alle = this.#zeilen;
     const danach = alle.slice(alle.indexOf(rows[0]) + 1).filter((row) => !rows.includes(row)).map((row) => row.dataset.key ?? '');
 
     return () => {
@@ -779,12 +800,35 @@ class CartItemsComponent extends Component {
       // den Warenkorb normal laden.
       event.preventDefault();
       window.location.assign(Theme.routes.cart_url);
+      return;
     }
+    if (event.target instanceof HTMLFormElement) this.#ohneMengen(event.target);
   };
+
+  /**
+   * TP zwei Tabs (Issue 3566): Was so dasteht, wie der Shop es gezeichnet hat, ist gespeichert.
+   * Mitgeschickt ueberschriebe es eine neuere Menge aus einem anderen Tab. Weicht ein Feld ab
+   * (getippt, bevor der Mengenwaehler geladen war) oder ist die Menge ungewiss, geht es weiter mit.
+   * @param {HTMLFormElement} form
+   */
+  #ohneMengen(form) {
+    form.addEventListener(
+      'formdata',
+      ({ formData }) => {
+        for (const feld of form.querySelectorAll('input[name^="updates["]')) {
+          if (!(feld instanceof HTMLInputElement) || feld.value !== feld.defaultValue) continue;
+          if (!this.#mengeUngewiss.has(feld.name.slice('updates['.length, -1))) formData.delete(feld.name);
+        }
+      },
+      { once: true }
+    );
+  }
 
   /** Auch nach "Zurueck" aus der Kasse: Safari zeigt die Seite dann aus dem Speicher. */
   #kasseZuruecksetzen = () => {
     if (this.#kasseWartet) return;
+    clearTimeout(this.#kasseTimer);
+    this.#kasseTimer = undefined;
     for (const knopf of this.querySelectorAll('.cart__checkout-button[aria-busy]')) knopf.removeAttribute('aria-busy');
   };
 

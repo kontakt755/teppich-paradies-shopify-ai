@@ -235,7 +235,24 @@
         {{ children }}
       </ul>
       {% if enable_infinite_scroll != false %}
-        <span ref="viewMoreNext"></span>
+        {%- comment -%}
+          TP (Aufgabe 3531): Die Marke loest weiter das Nachladen aus. Darin steht
+          ein echter Link auf die naechste Seite, damit Suchmaschinen Seite 2 ueber
+          einen normalen Link finden (bisher nur ueber die Sitemap) und Tastatur
+          und Vorlesen einen Weg haben, falls das Nachladen ausbleibt.
+          Unsichtbar bis zum Fokus (visually-hidden), also kein Platz und kein
+          Sprung im Layout; assets/paginated-list.js haelt die Adresse aktuell.
+          Auf der letzten Seite gibt es keinen Link.
+        {%- endcomment -%}
+        <span ref="viewMoreNext">
+          {%- if paginate.next -%}
+            <a
+              class="visually-hidden button-secondary tp-blaetterlink"
+              href="{{ paginate.next.url }}"
+              ref="tpBlaetterlink"
+            >Weitere Produkte anzeigen</a>
+          {%- endif -%}
+        </span>
       {% else %}
         {% render 'pagination-controls', paginate: paginate %}
       {% endif %}
@@ -317,5 +334,12 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  /* Aufgabe 3531: Blaetterlink unter dem Raster. Ohne Fokus greift nur
+     .visually-hidden aus base.css; erst mit Fokus wird er ein mittiger Knopf. */
+  .tp-blaetterlink:focus {
+    min-height: var(--tp-knopf-h-klein, 44px);
+    margin: var(--tp-abstand-5, 24px) auto 0;
   }
 {% endstylesheet %}

@@ -26,14 +26,23 @@
   else if (!isSample && params.get('thema')) anfrageFokussieren();
 
   // Doppeltes Tippen schickte zwei gleiche Nachrichten (wie sections/tp-start-kontakt).
+  // Shopifys Spamschutz haelt jedes Absenden an. Ist er schon am Formular, sendet
+  // er selbst nach: Dann bleibt die Sperre, und stopImmediatePropagation haelt den
+  // zweiten Klick auch von ihm fern. Laedt er noch, wurde nichts gesendet: Sperre auf.
+  // Spaetestens nach 15 Sekunden geht es wieder, sonst waere der Knopf nach einem
+  // abgebrochenen Laden bis zum Neuladen tot.
   var kontaktformular = root.querySelector('form.contact-form');
   if (kontaktformular) {
-    var gesendet = false;
+    var sperre = null;
+    var freigeben = function () { clearTimeout(sperre); sperre = null; };
     kontaktformular.addEventListener('submit', function (event) {
-      if (gesendet) { event.preventDefault(); return; }
-      if (!event.defaultPrevented) gesendet = true;
-    });
-    window.addEventListener('pageshow', function (event) { if (event.persisted) gesendet = false; });
+      if (sperre) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+      if (event.defaultPrevented) return;
+      var sendetNach = kontaktformular.hasAttribute('data-hcaptcha-bound');
+      sperre = setTimeout(freigeben, 15000);
+      setTimeout(function () { if (event.defaultPrevented && !sendetNach) freigeben(); }, 0);
+    }, true);
+    window.addEventListener('pageshow', function (event) { if (event.persisted) freigeben(); });
   }
 
   if (!isSample) return;
@@ -95,6 +104,8 @@
     })
     .then(function (product) {
       if (!product) return;
+      // Hat der Kunde inzwischen selbst etwas anderes eingetippt, gilt das.
+      if (produktwahl && produktwahl.andereEingabe(product)) return;
 
       var introText = root.querySelector('[data-tp-intro]');
       if (introText) {
@@ -141,7 +152,11 @@
     var timer = null;
     var anfrage = 0;
 
+    // Beendet auch wartende und laufende Suchen: eine spaete Antwort oeffnete
+    // die Liste sonst nach Auswahl, Escape oder Klick daneben wieder.
     function zuklappen() {
+      clearTimeout(timer);
+      anfrage++;
       liste.hidden = true;
       liste.innerHTML = '';
       feld.setAttribute('aria-expanded', 'false');
@@ -210,7 +225,7 @@
           var produkte = (daten && daten.resources && daten.resources.results && daten.resources.results.products) || [];
           zeigen(produkte.filter(function (product) { return needsSampleProduct || hatMusterweg(product); }).slice(0, 6));
         })
-        .catch(function () { zuklappen(); });
+        .catch(function () { if (nr === anfrage) zuklappen(); });
     }
 
     feld.addEventListener('input', function () {
@@ -230,7 +245,8 @@
     });
 
     feld.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') zuklappen();
+      // Tab verlaesst das Feld: ohne Zuklappen fuehrte er erst durch alle Vorschlaege.
+      if (event.key === 'Escape' || event.key === 'Tab') zuklappen();
       if (event.key === 'ArrowDown' && !liste.hidden) {
         var erster = liste.querySelector('button');
         if (erster) { event.preventDefault(); erster.focus(); }
@@ -242,7 +258,8 @@
       var i = knoepfe.indexOf(document.activeElement);
       if (event.key === 'ArrowDown' && i < knoepfe.length - 1) { event.preventDefault(); knoepfe[i + 1].focus(); }
       if (event.key === 'ArrowUp') { event.preventDefault(); (i > 0 ? knoepfe[i - 1] : feld).focus(); }
-      if (event.key === 'Escape') { zuklappen(); feld.focus(); }
+      // Bei Tab geht der Browser danach vom Feld aus weiter.
+      if (event.key === 'Escape' || event.key === 'Tab') { feld.focus(); zuklappen(); }
     });
 
     document.addEventListener('click', function (event) {
@@ -256,7 +273,12 @@
       });
     }
 
-    return { uebernehmen: uebernehmen };
+    function andereEingabe(product) {
+      var text = feld.value.trim();
+      return text !== '' && text !== product.title;
+    }
+
+    return { uebernehmen: uebernehmen, andereEingabe: andereEingabe };
   }
 
   // Dieselbe Regel wie snippets/tp-musteroption und canSample in
