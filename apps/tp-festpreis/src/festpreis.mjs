@@ -329,7 +329,11 @@ export async function festpreis(admin, anfrage, opt) {
         metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
       };
       if (b.quelle.bild) input.files = [{ originalSource: b.quelle.bild, contentType: 'IMAGE' }];
-      const s = (await admin('mutation($i: ProductSetInput!) { productSet(input: $i, synchronous: true) { product { id variants(first: 1) { nodes { id } } } userErrors { message } } }', { i: input })).productSet;
+      const setzen = async (i) => (await admin('mutation($i: ProductSetInput!) { productSet(input: $i, synchronous: true) { product { id variants(first: 1) { nodes { id } } } userErrors { message } } }', { i })).productSet;
+      let s = await setzen(input);
+      // Auch hier haelt ein Bildfehler den Kauf nicht auf. Nur nach einer Fehlermeldung (dann wurde nichts angelegt),
+      // nie nach einem Abbruch: Das Produkt koennte schon da sein, der naechste Aufruf findet es am Handle.
+      if (s.userErrors.length && input.files) { const { files: _, ...ohneBild } = input; s = await setzen(ohneBild); }
       if (s.userErrors.length) return nein('shopify-fehler');
       id = s.product.variants.nodes[0].id;
       if (!(await veroeffentliche(s.product.id))) return nein('shopify-fehler');

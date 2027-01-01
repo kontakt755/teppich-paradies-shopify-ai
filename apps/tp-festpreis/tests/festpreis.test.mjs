@@ -769,6 +769,29 @@ test('festpreis(): ein Bildfehler haelt den Kauf nicht auf (Meldung oder Abbruch
   }
 });
 
+test('festpreis(): auch beim ersten Artikel eines Teppichs haelt ein Bildfehler den Kauf nicht auf (Codex-Review #3742, Runde 2)', async () => {
+  for (const art of ['bild', 'beide', 'ohne-bild', 'abbruch']) {
+    const m = adminMock(daten({ quelle: { featuredMedia: art === 'ohne-bild' ? null : { preview: { image: { url: 'https://cdn.example/a.jpg' } } } } }));
+    const versuche = [];
+    const admin = async (q, v) => {
+      if (!q.includes('productSet')) return m.admin(q, v);
+      versuche.push(v.i);
+      if (art === 'abbruch') throw new Error('admin graphql');
+      if (v.i.files || art !== 'bild') return { productSet: { product: null, userErrors: [{ message: 'Bild' }] } };
+      return m.admin(q, v);
+    };
+    if (art === 'abbruch') {
+      await assert.rejects(festpreis(admin, anfrage(), OPT));
+      assert.equal(versuche.length, 1, 'nach einem Abbruch kein zweites Produkt');
+      continue;
+    }
+    const r = await festpreis(admin, anfrage(), OPT);
+    assert.deepEqual(versuche.map((i) => !!i.files), art === 'ohne-bild' ? [false] : [true, false], art);
+    assert.ok(versuche.every((i) => i.variants[0].price === '406.00' && i.handle === 'fp-linguria-174'), art);
+    assert.deepEqual([r.ok, r.ok ? r.variante : r.grund], art === 'bild' ? [true, 90] : [false, 'shopify-fehler'], art);
+  }
+});
+
 function bilderAdmin({ fehler = '', quelle = undefined } = {}) {
   const mut = [];
   const fp = new Map([['V1', ['FP-7-R-200x300-K', null]], ['V2', ['FP-8-R-200x300-K', null]], ['V3', ['FP-8-R-100x300-K', 'M8']],
