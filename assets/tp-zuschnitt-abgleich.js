@@ -138,8 +138,16 @@
     });
 
     // Beim Laden einmal: faengt Aenderungen ab, die ohne Ereignis passierten
-    // (z. B. Entfernen per Link ohne JavaScript, zweiter Tab).
-    var start = function () { abgleichenUndZeichnen().catch(function () { fehlerZeigen(); }); };
+    // (z. B. Entfernen per Link ohne JavaScript, zweiter Tab). Kam der Abgleich der
+    // vorigen Seite erst nach dem Rendern dieser Seite an, ist nichts mehr zu
+    // schreiben, die Sperre steht aber noch da: dann nur neu zeichnen.
+    var start = function () {
+      abgleichenUndZeichnen()
+        .then(function (e) {
+          if (!e.geaendert && document.querySelector('[data-tp-zuschnitt-abgleich]')) neuZeichnen(e.cart);
+        })
+        .catch(function () { fehlerZeigen(); });
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
   }

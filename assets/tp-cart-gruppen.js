@@ -277,7 +277,7 @@
     var h = hauptzeile(zeile, zeilen);
     if (!h) return '';
     var t = h.titel || prop(zeile, 'Zu Teppich') || prop(zeile, 'Zu Teppichboden') || prop(zeile, 'Zu Bodenbelag');
-    return 'Gehört zu ' + t + '; wird gemeinsam entfernt';
+    return 'Gehört zu ' + t + (istAbwaehlbar(zeile) ? '' : '; wird gemeinsam entfernt');
   }
 
   // Waisen: Zeilen, die nicht bestellt werden duerfen. Liefert je Zeile
@@ -314,11 +314,22 @@
     return waisen(zeilen).length > 0;
   }
 
+  // Freiwilliger Zusatz zu Rollenware oder Treppenkante (Fussleiste, Haftunterlage,
+  // Holzleiste, Schrauben): Der Kunde hat ihn angehakt, der Artikel ist auch ohne
+  // ihn vollstaendig. Pflichtzeilen tragen "Zu Teppich" (Kettelung, Formzuschlag,
+  // Zuschnitt, Pauschale) oder "Zu Treppenkante" mit "Grund" (Sperrgut).
+  // Gleiche Regel in snippets/tp-cart-gruppe.liquid (data-tp-abwaehlbar).
+  function istAbwaehlbar(zeile) {
+    return !!(zeile && zeile.abwaehlbar === true) ||
+      hatProp(zeile, 'Zu Teppichboden') || hatProp(zeile, 'Zu Bodenbelag') || hatProp(zeile, 'Bohrungen');
+  }
+
   // Alle Keys, die beim Loeschen einer Zeile mitgehen (die Zeile selbst
-  // eingeschlossen). Ohne Gruppe nur die Zeile selbst.
+  // eingeschlossen). Ohne Gruppe nur die Zeile selbst, ebenso bei einem
+  // freiwilligen Zusatz - sonst leert "Fussleiste entfernen" auch den Boden.
   function zuEntfernen(zeile, zeilen) {
     var g = gruppe(zeile);
-    if (!g) return zeile && zeile.key ? [zeile.key] : [];
+    if (!g || istAbwaehlbar(zeile)) return zeile && zeile.key ? [zeile.key] : [];
     var keys = [];
     (zeilen || []).forEach(function (z) {
       if (gruppe(z) === g && z.key && keys.indexOf(z.key) < 0) keys.push(z.key);
@@ -354,6 +365,7 @@
     istFormzuschlag: istFormzuschlag,
     formzuschlagFehlt: formzuschlagFehlt,
     checkoutGesperrt: checkoutGesperrt,
+    istAbwaehlbar: istAbwaehlbar,
     zuEntfernen: zuEntfernen,
     updateBody: updateBody
   };

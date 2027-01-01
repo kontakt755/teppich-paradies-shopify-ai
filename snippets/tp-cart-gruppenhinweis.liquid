@@ -1,0 +1,9 @@
+{%- doc -%}
+  Hinweis unter einer Zusatzzeile im Warenkorb: zu welchem Artikel sie gehoert.
+  Pflichtteile (Kettelservice, Formzuschlag) gehen mit dem Artikel gemeinsam weg,
+  freiwillige Zusaetze (Fussleiste, Unterlage, Schrauben) einzeln.
+
+  @param {string} titel - Titel des Hauptartikels
+  @param {string} [abwaehlbar] - gefuellt bei freiwilligen Zusaetzen
+{%- enddoc -%}
+<p class="tp-cart-gruppenhinweis">Gehört zu {{ titel | escape }}{% if abwaehlbar == blank %}; wird gemeinsam entfernt{% endif %}</p>
