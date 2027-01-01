@@ -1,0 +1,85 @@
+{
+  "id": "RAT-TB-054",
+  "handle": "sisalteppich-reinigen",
+  "title": "Sisalteppich reinigen: Flecken, Wasser und Pflege",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Pflege"
+  ],
+  "cluster": "teppichboden/pflege",
+  "parent": "ratgeber-teppichboden",
+  "intent": "anleitung",
+  "frage": "Wie reinigt man einen Sisalteppich?",
+  "begriff": "sisalteppich reinigen",
+  "nebenfragen": [
+    "Darf Sisal nass werden?",
+    "Wie entfernt man Flecken aus einem Sisalteppich?",
+    "Was hilft gegen Wasserränder auf Sisal?",
+    "Welche Fehler sollte man vermeiden?",
+    "Wann ist eine professionelle Reinigung sinnvoll?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "sisal-oder-kokos-teppich",
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "laeufer-nach-mass-flur-treppe"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hersteller",
+      "titel": "Verlege- und Pflegeanleitung von Lieferant B für Naturfaser-Bodenbeläge aus Sisal, Kokos und Seegras, Stand 10/2014 (poröse Oberfläche, Flüssigkeit sofort aufnehmen, Bürsten mit weichen Borsten, Fleckentferner vorher testen, nicht reiben, feucht nachbehandeln und trocken tupfen, Sisal schrumpft bei Feuchtigkeit)",
+      "url": ""
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Teppichreinigung: Handwäsche, nur lose Teppiche (Stand 01.01.2027)",
+      "url": "/pages/teppichreinigung"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen: Pflanzliche Fasern, Sisal (Flecken bei Feuchtigkeit, nicht für Nassräume)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/_materialien-fasern/pflanzliche-fasern-sisal-975485"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Vorwerk Kobold: Sisalteppich reinigen und pflegen (kein Teppichschaum, Wellen und Ränder durch Nässe, ausklopfen, Föhn zum Trocknen)",
+      "url": "https://www.vorwerk.com/de/de/c/home/rezepte-und-ideen/ideenreich/kobold/wissen/sisalteppich-reinigen"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "t-online Haushaltstipps: Einen Sisalteppich reinigen (Entstehung von Wasserrändern, erneutes Anfeuchten hinterlässt schwächere Ränder)",
+      "url": "https://www.t-online.de/heim-garten/haushaltstipps/id_67105466/einen-sisalteppich-reinigen.html"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2028-01-01",
+    "grund": "Pflegeangaben des Herstellers und das Angebot der Teppichreinigung können sich ändern"
+  },
+  "expert_input": [],
+  "excerpt": "Sisal verträgt kaum Wasser. Wie Sie einen Sisalteppich richtig saugen, frische Flecken entfernen, Wasserränder vermeiden und welche Mittel tabu sind.",
+  "seo": {
+    "title": "Sisalteppich reinigen: Flecken, Wasser und Pflege",
+    "description": "Sisalteppich reinigen ohne Wasserränder: richtig saugen, Flecken Schritt für Schritt entfernen und typische Fehler vermeiden. Nach Herstellerangaben."
+  },
+  "metafields": {
+    "kurzantwort": "Einen Sisalteppich reinigen Sie möglichst trocken: regelmäßig saugen, mit glatter Düse oder weicher Bürste. Flüssigkeit nehmen Sie sofort mit einem weißen Tuch auf, ohne zu reiben. Fleckentferner testen Sie zuerst an einer verdeckten Stelle, danach tupfen Sie mit einem leicht feuchten Tuch nach und sofort wieder trocken. Viel Wasser, Teppichschaum und Dampfreiniger sind tabu, weil Sisal durch Nässe schrumpfen, sich wellen und Ränder bekommen kann.",
+    "art": "Pflege",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [],
+    "kollektion": "sisal-kokos-teppiche-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  },
+  "titelbild": {
+    "url": "https://cdn.shopify.com/s/files/1/0875/4852/6926/files/sisano-sisalteppich-boucle-nach-mass-natur-hell-detail-2400.jpg?v=1796040958",
+    "alt": "Nahaufnahme eines hellen Sisalteppichs in Bouclé-Struktur"
+  }
+}
