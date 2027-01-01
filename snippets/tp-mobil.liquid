@@ -453,19 +453,30 @@
 {%- unless tp_cookie_leiste %}
 <script>
   /* Cookie-Fenster per Tastatur: Tab fuehrt ins Fenster und bleibt darin, nicht
-     in der verdeckten Seite. Shopify setzt den Fokus selbst nicht (gemessen 27.12.2026). */
+     in der verdeckten Seite. Shopify setzt den Fokus selbst nicht (gemessen 27.12.2026).
+     Enter und Leertaste loesen hinter dem Fenster nichts aus (kein Kauf, kein
+     Seitenwechsel), sondern fuehren ebenfalls hinein; im Fenster wirken sie normal.
+     In der Fangphase, damit auch eigene Tastenregeln der Seite nicht vorher greifen. */
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Tab') return;
+    var ausloesen = e.key === 'Enter' || e.key === ' ';
+    if (e.key !== 'Tab' && !ausloesen) return;
     var fenster = document.getElementById('shopify-pc__banner');
     var dialog = document.getElementById('shopify-pc__prefs__dialog');
     if (!fenster || !fenster.getClientRects().length || (dialog && dialog.getClientRects().length)) return;
     var ziele = Array.from(fenster.querySelectorAll('a[href], button'));
     if (!ziele.length) return;
+    if (ausloesen) {
+      if (fenster.contains(document.activeElement)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      ziele[0].focus();
+      return;
+    }
     /* Schritt selbst setzen: Safari laesst Links und Knoepfe beim Tabben sonst aus */
     var platz = ziele.indexOf(document.activeElement);
     var naechster = e.shiftKey ? (platz < 0 ? ziele.length : platz) - 1 : platz + 1;
     e.preventDefault();
     ziele[(naechster + ziele.length) % ziele.length].focus();
-  });
+  }, true);
 </script>
 {%- endunless %}

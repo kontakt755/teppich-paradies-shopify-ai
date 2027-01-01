@@ -59,18 +59,19 @@ test('Ausblenden bleibt moeglich: Schublade (scroll-lock), Warenkorbwache, Verka
 // Tastatur: das echte Skript aus der Datei, mit nachgebauter Seite
 const tab = ({ fokus = 'seite', shiftKey = false, offen = true, dialogOffen = false, key = 'Tab' } = {}) => {
   const skript = /<script>([\s\S]*?)<\/script>/.exec(quelle)[1];
-  let horcher, verhindert = false, ziel = null;
+  let horcher, verhindert = false, gestoppt = false, ziel = null;
   const el = (name) => ({ name, focus: () => { ziel = name; } });
   const ziele = [el('link'), el('verwalten'), el('akzeptieren'), el('ablehnen')];
   const flaeche = (an) => ({ getClientRects: () => (an ? [1] : []) });
   const hinweis = { ...flaeche(offen), querySelectorAll: () => ziele, contains: (x) => ziele.includes(x) };
   const document = {
     activeElement: ziele.find((z) => z.name === fokus) ?? el('seite'),
-    addEventListener: (_, f) => { horcher = f; },
+    addEventListener: (_, f, fangphase) => { assert.equal(fangphase, true); horcher = f; },
     getElementById: (id) => (id === 'shopify-pc__banner' ? hinweis : flaeche(dialogOffen)),
   };
   vm.runInNewContext(skript, { document });
-  horcher({ key, shiftKey, preventDefault: () => { verhindert = true; } });
+  horcher({ key, shiftKey, preventDefault: () => { verhindert = true; }, stopPropagation: () => { gestoppt = true; } });
+  if (key !== 'Tab') assert.equal(gestoppt, verhindert);
   return verhindert ? ziel : null;
 };
 
@@ -86,7 +87,18 @@ test('Tab fuehrt ins Fenster und bleibt darin', () => {
 test('Tab bleibt unberuehrt: Fenster zu, Einstellungsdialog offen, andere Taste', () => {
   assert.equal(tab({ offen: false }), null);
   assert.equal(tab({ dialogOffen: true }), null);
-  assert.equal(tab({ key: 'Enter' }), null);
+  assert.equal(tab({ key: 'a' }), null);
+  for (const key of ['Enter', ' ']) {
+    assert.equal(tab({ key, offen: false }), null);
+    assert.equal(tab({ key, dialogOffen: true }), null);
+  }
+});
+
+test('Enter und Leertaste loesen hinter dem Fenster nichts aus, im Fenster wirken sie normal', () => {
+  for (const key of ['Enter', ' ']) {
+    assert.equal(tab({ key }), 'link');
+    for (const fokus of ['link', 'verwalten', 'akzeptieren', 'ablehnen']) assert.equal(tab({ key, fokus }), null);
+  }
 });
 
 // Tempo am Handy (gemessen 22.12.2026, Produktseite, 6 Sekunden nach dem Laden):
