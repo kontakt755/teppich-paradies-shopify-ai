@@ -249,7 +249,7 @@ export function berechne(daten, anfrage, heute, rollenBundle = false) {
   const masse = form === 'rund' ? `Ø ${w} cm` : `${w} × ${l} cm`;
   return {
     ok: true,
-    quelle: { id: q.id, handle: q.handle, title: q.title, bild: farbbild(q, v) },
+    quelle: { id: q.id, handle: q.handle, title: q.title, bild: v.image?.url || q.featuredMedia?.preview?.image?.url || null },
     schluessel: festpreisSku(anfrage.variante, form, w, l, radius),
     ausfuehrung: [farbe, [masse, FORMEN[form].wort, radius ? `Eckradius ${radius} cm` : '', 'gekettelt'].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
     form,
@@ -262,40 +262,7 @@ export function berechne(daten, anfrage, heute, rollenBundle = false) {
   };
 }
 
-/**
- * Farbbild einer Quellvariante: dieselbe Reihenfolge wie auf der Produktseite (Bild der Farbe, sonst Titelbild).
- * Der Bildtext nennt Teppich und Farbe - an ihm erkennt der Dienst das Bild am Festpreis-Produkt wieder.
- */
-export function farbbild(q, v) {
-  const url = v?.image?.url || q?.featuredMedia?.preview?.image?.url || null;
-  if (!url) return null;
-  return { url, alt: v.title === 'Default Title' ? q.title : `${q.title} | Farbe: ${v.title}` };
-}
-
 const FP_HANDLE = (handle) => `fp-${handle}`.slice(0, 255);
-
-// Bilder und zuerst angelegte Variante eines Festpreis-Produkts.
-const FP_BILDER = 'media(first: 100) { nodes { id alt status } } erste: variants(first: 1, sortKey: ID) { nodes { sku } }';
-const neuesBild = (bild) => ({ variante: { mediaSrc: [bild.url] }, neu: [{ originalSource: bild.url, mediaContentType: 'IMAGE', alt: bild.alt }] });
-
-/**
- * Was eine Variante der Farbe `quellvariante` am Festpreis-Produkt `fp` als Bild braucht.
- * null = nichts: kein Bild an der Quelle, die Farbe ist schon das Produktbild (zuerst angelegt), oder ihr Bild
- * wird bei Shopify noch verarbeitet (dann setzt es der naechste Nachtlauf). Ein vorhandenes Bild wird
- * wiederverwendet, damit je Farbe nur eines am Produkt haengt.
- * @returns {{variante: object, neu: Array|null}|null}
- */
-export function bildFuerVariante(fp, quellvariante, bild) {
-  if (!bild) return null;
-  // Produkte von vor dem 01.01.2027 tragen ihr Produktbild ohne Bildtext.
-  const produktbild = fp?.media?.nodes?.[0];
-  if (produktbild && (!produktbild.alt || produktbild.alt === bild.alt)
-    && festpreisSkuLesen(fp.erste?.nodes?.[0]?.sku)?.variante === quellvariante) return null;
-  const da = (fp?.media?.nodes ?? []).filter((m) => m.alt === bild.alt);
-  const fertig = da.find((m) => m.status === 'READY');
-  if (fertig) return { variante: { mediaId: fertig.id }, neu: null };
-  return da.some((m) => m.status !== 'FAILED') ? null : neuesBild(bild);
-}
 
 /**
  * Legt die Festpreis-Variante an oder findet sie wieder.
@@ -332,18 +299,11 @@ export async function festpreis(admin, anfrage, opt) {
     }
   } else {
     const variante = { optionValues: [{ optionName: 'Ausführung', name: b.ausfuehrung }], ...preise, inventoryPolicy: 'CONTINUE', inventoryItem: { sku: b.schluessel, tracked: false } };
-    const fp = (await admin(`query($h: String!, $pub: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) ${FP_BILDER} } }`, { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation })).fp;
+    const fp = (await admin('query($h: String!, $pub: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) } }', { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation })).fp;
     if (fp && !fp.tags.includes(TAG)) return nein('shopify-fehler');
     if (fp) {
       if (fp.publiziert === false && !(await veroeffentliche(fp.id))) return nein('shopify-fehler');
-      // Ohne eigenes Bild zeigt der Warenkorb das Produktbild, also die zuerst angefragte Farbe.
-      const bild = bildFuerVariante(fp, String(anfrage.variante), b.quelle.bild);
-      const anlegen = async (mitBild) => (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!, $m: [CreateMediaInput!]) { productVariantsBulkCreate(productId: $p, variants: $v, media: $m) { productVariants { id } userErrors { message } } }',
-        { p: fp.id, v: [{ ...variante, ...(mitBild ? bild.variante : {}) }], ...(mitBild && bild.neu ? { m: bild.neu } : {}) })).productVariantsBulkCreate;
-      let c = null;
-      if (bild) { try { c = await anlegen(true); } catch { c = null; } }
-      // Ein Bildfehler haelt den Kauf nie auf: dann ohne Bild anlegen, der Nachtlauf (neuSetzen) traegt es nach.
-      if (!c || c.userErrors.length) c = await anlegen(false);
+      const c = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [variante] })).productVariantsBulkCreate;
       if (c.userErrors.length) return nein('shopify-fehler');
       id = c.productVariants[0].id;
     } else {
@@ -352,7 +312,7 @@ export async function festpreis(admin, anfrage, opt) {
         productOptions: [{ name: 'Ausführung', values: [{ name: b.ausfuehrung }] }], variants: [variante],
         metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
       };
-      if (b.quelle.bild) input.files = [{ originalSource: b.quelle.bild.url, contentType: 'IMAGE', alt: b.quelle.bild.alt }];
+      if (b.quelle.bild) input.files = [{ originalSource: b.quelle.bild, contentType: 'IMAGE' }];
       const s = (await admin('mutation($i: ProductSetInput!) { productSet(input: $i, synchronous: true) { product { id variants(first: 1) { nodes { id } } } userErrors { message } } }', { i: input })).productSet;
       if (s.userErrors.length) return nein('shopify-fehler');
       id = s.product.variants.nodes[0].id;
@@ -384,9 +344,9 @@ const FP_PRODUKTE = `query($after: String) { products(first: 20, after: $after, 
   pageInfo { hasNextPage endCursor }
   nodes { id handle tags quelle: metafield(namespace: "festpreis", key: "quelle") { value } }
 } }`;
-const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { ${FP_BILDER} variants(first: 100, after: $after) {
+const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { variants(first: 100, after: $after) {
   pageInfo { hasNextPage endCursor }
-  nodes { id sku price compareAtPrice media(first: 1) { nodes { id } } }
+  nodes { id sku price compareAtPrice }
 } } }`;
 
 /**
@@ -396,15 +356,12 @@ const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { ${FP_
  * jede vorhandene Variante mit derselben Rechnung neu und setzt abweichende Preise.
  * Er loescht nichts. Varianten, deren Quelle nicht mehr rechenbar ist (Produkt oder Farbe weg,
  * Mass ausserhalb der Grenzen), bleiben unveraendert und werden gezaehlt.
- * Derselbe Lauf gibt jeder Variante ohne eigenes Bild das Bild ihrer Farbe (`bilder`), ausser die Farbe ist das
- * Produktbild. Vorhandene Variantenbilder bleiben. Ein Bildfehler steht in `bildFehler` und haelt keinen Preis auf.
  * @param {(query: string, variables?: object) => Promise<object>} admin
- * @param {{heute: string, schreiben?: boolean, nurBilder?: boolean}} opt  ohne `schreiben` nur zaehlen;
- *   `nurBilder` laesst die Preise aus
- * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array, bilder:Array, bildFehler:Array}>}
+ * @param {{heute: string, schreiben?: boolean}} opt  ohne `schreiben` nur zaehlen
+ * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array}>}
  */
 export async function neuSetzen(admin, opt) {
-  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [], bilder: [], bildFehler: [] };
+  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [] };
   let after = null;
   for (let seite = 0; seite < 200; seite += 1) {
     const p = (await admin(FP_PRODUKTE, { after })).products;
@@ -413,19 +370,13 @@ export async function neuSetzen(admin, opt) {
       bericht.produkte += 1;
       const daten = await admin(DATEN, { handle: fp.quelle.value, kettel: KETTEL_HANDLE });
       const aenderungen = [];
-      const ohneBild = new Map(); // Quellvariante -> [{ id, sku }]
-      let fpBilder = null;
       let va = null;
       for (let vs = 0; vs < 30; vs += 1) {
-        const seiteP = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product;
-        fpBilder ??= seiteP;
-        const v = seiteP.variants;
+        const v = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product.variants;
         for (const x of v.nodes) {
           const m = festpreisSkuLesen(x.sku);
           if (!m) continue;
           bericht.varianten += 1;
-          if (x.media?.nodes?.length === 0) ohneBild.set(m.variante, [...(ohneBild.get(m.variante) ?? []), { id: x.id, sku: x.sku }]);
-          if (opt.nurBilder) continue;
           const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l, radius: m.radius }, opt.heute, fp.tags.includes('tp-rollen-festpreis') && fp.handle === rollenHandle(x.sku));
           if (!b.ok) { bericht.nichtRechenbar.push({ sku: x.sku, grund: b.grund }); continue; }
           const soll = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
@@ -442,24 +393,6 @@ export async function neuSetzen(admin, opt) {
           const u = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }', { p: fp.id, v: aenderungen.slice(i, i + 50) })).productVariantsBulkUpdate;
           if (u.userErrors.length) bericht.fehler.push({ produkt: fp.handle, meldung: u.userErrors.map((e) => e.message).join('; ') });
         }
-      }
-      for (const [quellvariante, varianten] of ohneBild) {
-        const quelle = daten.quelle?.variants.nodes.find((x) => x.id === `gid://shopify/ProductVariant/${quellvariante}`);
-        const bild = quelle ? bildFuerVariante(fpBilder, quellvariante, farbbild(daten.quelle, quelle)) : null;
-        if (!bild) continue;
-        // Ein neues Bild gilt nur fuer die Varianten desselben Aufrufs (Grenze 250); der Rest folgt im naechsten Lauf.
-        const teil = varianten.slice(0, 250);
-        if (opt.schreiben) {
-          try {
-            const u = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!, $m: [CreateMediaInput!]) { productVariantsBulkUpdate(productId: $p, variants: $v, media: $m) { userErrors { message } } }',
-              { p: fp.id, v: teil.map((x) => ({ id: x.id, ...bild.variante })), ...(bild.neu ? { m: bild.neu } : {}) })).productVariantsBulkUpdate;
-            if (u.userErrors.length) throw new Error(u.userErrors.map((e) => e.message).join('; '));
-          } catch (e) {
-            bericht.bildFehler.push({ produkt: fp.handle, quellvariante, meldung: e.message });
-            continue;
-          }
-        }
-        bericht.bilder.push(...teil.map((x) => ({ sku: x.sku, neu: Boolean(bild.neu) })));
       }
     }
     if (!p.pageInfo.hasNextPage) break;
@@ -532,7 +465,7 @@ async function rollenFestpreis(admin, anfrage, opt, q, zuschnitt, b) {
         price: euro(b.preisCent), compareAtPrice: b.vergleichCent ? euro(b.vergleichCent) : null }],
       metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
     };
-    if (b.quelle.bild) i.files = [{ originalSource: b.quelle.bild.url, contentType: 'IMAGE', alt: b.quelle.bild.alt }];
+    if (b.quelle.bild) i.files = [{ originalSource: b.quelle.bild, contentType: 'IMAGE' }];
     const neu = (await admin(`mutation RollenEntwurf($i: ProductSetInput!) {
       productSet(input: $i, synchronous: true) { product { handle } userErrors { message } }
     }`, { i })).productSet;
