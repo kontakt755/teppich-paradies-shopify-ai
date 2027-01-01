@@ -33,10 +33,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { proxy } = await erzeugeProxy();
   const nurBilder = process.argv.includes('--nur-bilder');
   const b = await lauf({ proxy, schreiben, nurBilder });
-  console.log(`Festpreis ${b.heute}: ${b.produkte} Produkt(e), ${b.varianten} Variante(n), ${b.geaendert.length} ${schreiben ? 'neu gesetzt' : 'abweichend'}, ${b.nichtRechenbar.length} nicht rechenbar, ${b.fehler.length} Fehler`);
-  for (const g of b.geaendert) console.log(`  ${g.sku}: ${g.alt} -> ${g.neu}`);
-  for (const n of b.nichtRechenbar) console.log(`  nicht rechenbar ${n.sku}: ${n.grund}`);
-  for (const f of b.fehler) console.log(`  FEHLER ${f.produkt}: ${f.meldung}`);
+  if (!nurBilder) {
+    console.log(`Festpreis ${b.heute}: ${b.produkte} Produkt(e), ${b.varianten} Variante(n), ${b.geaendert.length} ${schreiben ? 'neu gesetzt' : 'abweichend'}, ${b.nichtRechenbar.length} nicht rechenbar, ${b.fehler.length} Fehler`);
+    for (const g of b.geaendert) console.log(`  ${g.sku}: ${g.alt} -> ${g.neu}`);
+    for (const n of b.nichtRechenbar) console.log(`  nicht rechenbar ${n.sku}: ${n.grund}`);
+    for (const f of b.fehler) console.log(`  FEHLER ${f.produkt}: ${f.meldung}`);
+  }
   console.log(`Farbbilder: ${b.bilder.length} ${schreiben ? 'gesetzt' : 'falsch'}, ${b.bildFehler.length} Fehler`);
   for (const f of b.bildFehler) console.log(`  BILDFEHLER ${f.produkt}: ${f.meldung}`);
   process.exit(b.fehler.length || b.bildFehler.length ? 2 : (!schreiben && (b.geaendert.length || b.bilder.length) ? 1 : 0));

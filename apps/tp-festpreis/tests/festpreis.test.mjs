@@ -733,7 +733,7 @@ function mitFarbe(farbe, create) {
   const m = adminMock(daten(), VORHANDEN);
   const versuche = [];
   return { versuche, rufe: m.rufe, admin: async (q, v) => {
-    if (q.includes('fp: productByIdentifier')) { m.rufe.push({ q, v }); return { fp: VORHANDEN.produkt, farbe }; }
+    if (q.includes('query Farbbild(')) { m.rufe.push({ q, v }); if (farbe === 'fehler') throw new Error('admin graphql'); return { productVariant: farbe }; }
     if (!q.includes('BulkCreate')) return m.admin(q, v);
     versuche.push(v.v[0]);
     return create ? create(v.v[0], () => m.admin(q, v)) : m.admin(q, v);
@@ -746,11 +746,12 @@ test('festpreis(): neue Variante am vorhandenen Produkt bekommt das Bild ihrer F
     [{ media: medien(), product: { featuredMedia: { id: 'M1' } } }, 'M1'],
     [{ media: medien(), product: { featuredMedia: null } }, undefined],
     [null, undefined],
+    ['fehler', undefined], // Bildabfrage scheitert: Kauf laeuft weiter
   ]) {
     const m = mitFarbe(farbe);
     assert.equal((await festpreis(m.admin, anfrage(), OPT)).variante, 91);
     assert.deepEqual(m.versuche.map((x) => x.mediaId), [soll]);
-    assert.equal(m.rufe.find((x) => x.q.includes('farbe: productVariant')).v.v, 'gid://shopify/ProductVariant/7');
+    assert.equal(m.rufe.find((x) => x.q.includes('query Farbbild(')).v.v, 'gid://shopify/ProductVariant/7');
     assert.equal(JSON.stringify(m.rufe.filter((x) => x.q.includes('mutation'))).includes('"alt"'), false);
   }
 });
@@ -768,22 +769,23 @@ test('festpreis(): ein Bildfehler haelt den Kauf nicht auf (Meldung oder Abbruch
   }
 });
 
-function bilderAdmin({ fehler = false, quelle = undefined } = {}) {
+function bilderAdmin({ fehler = '', quelle = undefined } = {}) {
   const mut = [];
+  const fp = new Map([['V1', ['FP-7-R-200x300-K', null]], ['V2', ['FP-8-R-200x300-K', null]], ['V3', ['FP-8-R-100x300-K', 'M8']],
+    ['V4', ['FP-8-R-100x200-K', 'M-alt']], ['V5', ['FP-99-R-100x200-K', null]], ['V6', ['irgendwas', null]]]);
   return { mut, admin: async (q, v) => {
     if (q.includes('tag:tp-festpreis')) return { products: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'gid://shopify/Product/9', handle: 'fp-linguria-174', tags: [TAG], quelle: { value: 'linguria-174' } }] } };
     if (q.includes('query Daten')) return daten();
     if (q.includes('query Farbbilder')) return { quelle: quelle === undefined ? { featuredMedia: { id: 'M7' }, variants: { nodes: [
       { id: 'gid://shopify/ProductVariant/7', media: medien('M7') }, { id: 'gid://shopify/ProductVariant/8', media: medien('M8') }] } } : quelle };
-    if (q.includes('variants(first: 100')) return { product: { featuredMedia: { id: 'M7' }, variants: { pageInfo: { hasNextPage: false }, nodes: [
-      { id: 'V1', sku: 'FP-7-R-200x300-K', price: '300.00', compareAtPrice: null, media: medien() },
-      { id: 'V2', sku: 'FP-8-R-200x300-K', price: '300.00', compareAtPrice: null, media: medien() },
-      { id: 'V3', sku: 'FP-8-R-100x300-K', price: '259.00', compareAtPrice: null, media: medien('M8') },
-      { id: 'V4', sku: 'FP-8-R-100x200-K', price: '186.00', compareAtPrice: null, media: medien('M-alt') },
-      { id: 'V5', sku: 'FP-99-R-100x200-K', price: '186.00', compareAtPrice: null, media: medien() },
-    ] } } };
+    if (q.includes('query FestpreisBilder')) {
+      if (fehler === 'lesen') throw new Error('admin graphql');
+      return { product: { featuredMedia: { id: 'M7' }, variants: { pageInfo: { hasNextPage: false }, nodes: [...fp].map(([id, [sku, m]]) => ({ id, sku, media: medien(m) })) } } };
+    }
+    if (q.includes('variants(first: 100')) return { product: { variants: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'V1', sku: 'FP-7-R-200x300-K', price: '300.00', compareAtPrice: null }] } } };
     mut.push(v.v);
-    if (fehler && v.v.some((x) => x.mediaId)) throw new Error('admin 500');
+    if (fehler === 'schreiben' && v.v.some((x) => x.mediaId)) throw new Error('admin 500');
+    for (const x of v.v) if (x.mediaId && !(fehler === 'still' && x.id === 'V4')) fp.get(x.id)[1] = x.mediaId;
     return { productVariantsBulkUpdate: { userErrors: [] } };
   } };
 }
@@ -795,14 +797,19 @@ test('neuSetzen(): setzt fehlende und veraltete Farbbilder, laesst richtige und 
   x = bilderAdmin();
   const r = await neuSetzen(x.admin, { heute: HEUTE, schreiben: true, nurBilder: true });
   assert.deepEqual(x.mut, [[{ id: 'V2', mediaId: 'M8' }, { id: 'V4', mediaId: 'M8' }]], 'nur Bilder, kein Preis');
-  assert.deepEqual([r.varianten, r.geaendert.length, r.nichtRechenbar.length, r.bilder.length], [5, 0, 0, 2]);
+  assert.deepEqual([r.geaendert, r.bilder.length, r.bildFehler], [[], 2, []]);
+  assert.deepEqual((await neuSetzen(x.admin, { heute: HEUTE, schreiben: true, nurBilder: true })).bilder, [], 'zweiter Lauf: nichts mehr zu tun');
   x = bilderAdmin({ quelle: null });
   assert.deepEqual([(await neuSetzen(x.admin, { heute: HEUTE, schreiben: true, nurBilder: true })).bilder, x.mut], [[], []], 'Quellprodukt weg');
 });
 
-test('neuSetzen(): ein Bildfehler haelt die Preise nicht auf und wird gemeldet', async () => {
-  const x = bilderAdmin({ fehler: true });
-  const r = await neuSetzen(x.admin, { heute: HEUTE, schreiben: true });
-  assert.ok(x.mut[0].some((v) => v.id === 'V1' && v.price === '406.00'), 'Preise zuerst');
-  assert.deepEqual([r.fehler.length, r.bilder.length, r.bildFehler], [0, 0, [{ produkt: 'fp-linguria-174', meldung: 'admin 500' }]]);
+test('neuSetzen(): Bildfehler halten die Preise nicht auf und werden gemeldet, auch wenn Shopify keinen Fehler nennt', async () => {
+  for (const [fehler, meldung, bilder] of [
+    ['schreiben', 'admin 500', []], ['lesen', 'admin graphql', []], ['still', '1 Variante(n) weiter mit falschem Bild', ['FP-8-R-200x300-K']],
+  ]) {
+    const x = bilderAdmin({ fehler });
+    const r = await neuSetzen(x.admin, { heute: HEUTE, schreiben: true });
+    assert.deepEqual(x.mut[0], [{ id: 'V1', price: '406.00', compareAtPrice: null }], `${fehler}: Preise zuerst`);
+    assert.deepEqual([r.fehler, r.bilder, r.bildFehler], [[], bilder, [{ produkt: 'fp-linguria-174', meldung }]], fehler);
+  }
 });
