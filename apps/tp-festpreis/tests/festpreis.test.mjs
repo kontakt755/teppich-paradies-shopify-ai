@@ -725,3 +725,114 @@ test('Rollenbundle: abgebrochene Anlage wird beim naechsten Aufruf fertiggestell
   s.fp.variants.nodes[0].productVariantComponents = { nodes: [] };
   assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
 });
+
+// Farbbild je Variante (Benutzer 2027-01-01): Der Warenkorb zeigte sonst die zuerst angefragte Farbe.
+const medien = (id) => ({ nodes: id ? [{ id }] : [] });
+const VORHANDEN = { produkt: { id: 'gid://shopify/Product/9', tags: [TAG] } };
+function mitFarbe(farbe, create) {
+  const m = adminMock(daten(), VORHANDEN);
+  const versuche = [];
+  return { versuche, rufe: m.rufe, admin: async (q, v) => {
+    if (q.includes('query Farbbild(')) { m.rufe.push({ q, v }); if (farbe === 'fehler') throw new Error('admin graphql'); return { productVariant: farbe }; }
+    if (!q.includes('BulkCreate')) return m.admin(q, v);
+    versuche.push(v.v[0]);
+    return create ? create(v.v[0], () => m.admin(q, v)) : m.admin(q, v);
+  } };
+}
+
+test('festpreis(): neue Variante am vorhandenen Produkt bekommt das Bild ihrer Farbe, sonst das Titelbild, nie einen Bildtext', async () => {
+  for (const [farbe, soll] of [
+    [{ media: medien('M8'), product: { featuredMedia: { id: 'M1' } } }, 'M8'],
+    [{ media: medien(), product: { featuredMedia: { id: 'M1' } } }, 'M1'],
+    [{ media: medien(), product: { featuredMedia: null } }, undefined],
+    [null, undefined],
+    ['fehler', undefined], // Bildabfrage scheitert: Kauf laeuft weiter
+  ]) {
+    const m = mitFarbe(farbe);
+    assert.equal((await festpreis(m.admin, anfrage(), OPT)).variante, 91);
+    assert.deepEqual(m.versuche.map((x) => x.mediaId), [soll]);
+    assert.equal(m.rufe.find((x) => x.q.includes('query Farbbild(')).v.v, 'gid://shopify/ProductVariant/7');
+    assert.equal(JSON.stringify(m.rufe.filter((x) => x.q.includes('mutation'))).includes('"alt"'), false);
+  }
+});
+
+test('festpreis(): ein Bildfehler haelt den Kauf nicht auf (Meldung oder Abbruch), nur ein zweiter Versuch ohne Bild', async () => {
+  for (const art of ['meldung', 'abbruch', 'beide']) {
+    const fehler = { productVariantsBulkCreate: { productVariants: [], userErrors: [{ message: 'Bild' }] } };
+    const m = mitFarbe({ media: medien('M8') }, (v, echt) => {
+      if (v.mediaId && art === 'abbruch') throw new Error('admin graphql');
+      return v.mediaId || art === 'beide' ? fehler : echt();
+    });
+    const r = await festpreis(m.admin, anfrage(), OPT);
+    assert.deepEqual(m.versuche.map((x) => [x.mediaId, x.price]), [['M8', '406.00'], [undefined, '406.00']], art);
+    assert.deepEqual([r.ok, r.ok ? r.variante : r.grund], art === 'beide' ? [false, 'shopify-fehler'] : [true, 91], art);
+  }
+});
+
+test('festpreis(): auch beim ersten Artikel eines Teppichs haelt ein Bildfehler den Kauf nicht auf (Codex-Review #3742, Runde 2)', async () => {
+  for (const art of ['bild', 'beide', 'ohne-bild', 'abbruch']) {
+    const m = adminMock(daten({ quelle: { featuredMedia: art === 'ohne-bild' ? null : { preview: { image: { url: 'https://cdn.example/a.jpg' } } } } }));
+    const versuche = [];
+    const admin = async (q, v) => {
+      if (!q.includes('productSet')) return m.admin(q, v);
+      versuche.push(v.i);
+      if (art === 'abbruch') throw new Error('admin graphql');
+      if (v.i.files || art !== 'bild') return { productSet: { product: null, userErrors: [{ message: 'Bild' }] } };
+      return m.admin(q, v);
+    };
+    if (art === 'abbruch') {
+      await assert.rejects(festpreis(admin, anfrage(), OPT));
+      assert.equal(versuche.length, 1, 'nach einem Abbruch kein zweites Produkt');
+      continue;
+    }
+    const r = await festpreis(admin, anfrage(), OPT);
+    assert.deepEqual(versuche.map((i) => !!i.files), art === 'ohne-bild' ? [false] : [true, false], art);
+    assert.ok(versuche.every((i) => i.variants[0].price === '406.00' && i.handle === 'fp-linguria-174'), art);
+    assert.deepEqual([r.ok, r.ok ? r.variante : r.grund], art === 'bild' ? [true, 90] : [false, 'shopify-fehler'], art);
+  }
+});
+
+function bilderAdmin({ fehler = '', quelle = undefined } = {}) {
+  const mut = [];
+  const fp = new Map([['V1', ['FP-7-R-200x300-K', null]], ['V2', ['FP-8-R-200x300-K', null]], ['V3', ['FP-8-R-100x300-K', 'M8']],
+    ['V4', ['FP-8-R-100x200-K', 'M-alt']], ['V5', ['FP-99-R-100x200-K', null]], ['V6', ['irgendwas', null]]]);
+  return { mut, admin: async (q, v) => {
+    if (q.includes('tag:tp-festpreis')) return { products: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'gid://shopify/Product/9', handle: 'fp-linguria-174', tags: [TAG], quelle: { value: 'linguria-174' } }] } };
+    if (q.includes('query Daten')) return daten();
+    if (q.includes('query Farbbilder')) return { quelle: quelle === undefined ? { featuredMedia: { id: 'M7' }, variants: { nodes: [
+      { id: 'gid://shopify/ProductVariant/7', media: medien('M7') }, { id: 'gid://shopify/ProductVariant/8', media: medien('M8') }] } } : quelle };
+    if (q.includes('query FestpreisBilder')) {
+      if (fehler === 'lesen') throw new Error('admin graphql');
+      return { product: { featuredMedia: { id: 'M7' }, variants: { pageInfo: { hasNextPage: false }, nodes: [...fp].map(([id, [sku, m]]) => ({ id, sku, media: medien(m) })) } } };
+    }
+    if (q.includes('variants(first: 100')) return { product: { variants: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'V1', sku: 'FP-7-R-200x300-K', price: '300.00', compareAtPrice: null }] } } };
+    mut.push(v.v);
+    if (fehler === 'schreiben' && v.v.some((x) => x.mediaId)) throw new Error('admin 500');
+    for (const x of v.v) if (x.mediaId && !(fehler === 'still' && x.id === 'V4')) fp.get(x.id)[1] = x.mediaId;
+    return { productVariantsBulkUpdate: { userErrors: [] } };
+  } };
+}
+
+test('neuSetzen(): setzt fehlende und veraltete Farbbilder, laesst richtige und Farben ohne Quelle in Ruhe', async () => {
+  let x = bilderAdmin();
+  const zeigen = await neuSetzen(x.admin, { heute: HEUTE });
+  assert.deepEqual([zeigen.bilder, x.mut.length], [['FP-8-R-200x300-K', 'FP-8-R-100x200-K'], 0], 'ohne schreiben keine Mutation');
+  x = bilderAdmin();
+  const r = await neuSetzen(x.admin, { heute: HEUTE, schreiben: true, nurBilder: true });
+  assert.deepEqual(x.mut, [[{ id: 'V2', mediaId: 'M8' }, { id: 'V4', mediaId: 'M8' }]], 'nur Bilder, kein Preis');
+  assert.deepEqual([r.geaendert, r.bilder.length, r.bildFehler], [[], 2, []]);
+  assert.deepEqual((await neuSetzen(x.admin, { heute: HEUTE, schreiben: true, nurBilder: true })).bilder, [], 'zweiter Lauf: nichts mehr zu tun');
+  x = bilderAdmin({ quelle: null });
+  assert.deepEqual([(await neuSetzen(x.admin, { heute: HEUTE, schreiben: true, nurBilder: true })).bilder, x.mut], [[], []], 'Quellprodukt weg');
+});
+
+test('neuSetzen(): Bildfehler halten die Preise nicht auf und werden gemeldet, auch wenn Shopify keinen Fehler nennt', async () => {
+  for (const [fehler, meldung, bilder] of [
+    ['schreiben', 'admin 500', []], ['lesen', 'admin graphql', []], ['still', '1 Variante(n) weiter mit falschem Bild', ['FP-8-R-200x300-K']],
+  ]) {
+    const x = bilderAdmin({ fehler });
+    const r = await neuSetzen(x.admin, { heute: HEUTE, schreiben: true });
+    assert.deepEqual(x.mut[0], [{ id: 'V1', price: '406.00', compareAtPrice: null }], `${fehler}: Preise zuerst`);
+    assert.deepEqual([r.fehler, r.bilder, r.bildFehler], [[], bilder, [{ produkt: 'fp-linguria-174', meldung }]], fehler);
+  }
+});

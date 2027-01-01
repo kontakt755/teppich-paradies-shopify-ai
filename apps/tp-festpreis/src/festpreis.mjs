@@ -265,6 +265,13 @@ export function berechne(daten, anfrage, heute, rollenBundle = false) {
 const FP_HANDLE = (handle) => `fp-${handle}`.slice(0, 255);
 
 /**
+ * Medien-ID des Farbbilds: Bild der Quellvariante, sonst Titelbild des Produkts (wie auf der Produktseite).
+ * `mediaId` an der Festpreis-Variante haengt dieselbe Datei an, ohne Kopie. Nie einen Bildtext (`alt`) mitschicken:
+ * Festpreis- und Quellprodukt teilen sich die Datei, er wuerde am Original ueberschrieben ("Beispielbild").
+ */
+const farbbildId = (variante, produkt) => variante?.media?.nodes?.[0]?.id ?? produkt?.featuredMedia?.id ?? null;
+
+/**
  * Legt die Festpreis-Variante an oder findet sie wieder.
  * @param {(query: string, variables?: object) => Promise<object>} admin - Admin-GraphQL, gibt `data` zurueck
  * @param {{produkt: string, variante: string|number, form: string, w: number, l: number}} anfrage
@@ -299,11 +306,20 @@ export async function festpreis(admin, anfrage, opt) {
     }
   } else {
     const variante = { optionValues: [{ optionName: 'Ausführung', name: b.ausfuehrung }], ...preise, inventoryPolicy: 'CONTINUE', inventoryItem: { sku: b.schluessel, tracked: false } };
-    const fp = (await admin('query($h: String!, $pub: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) } }', { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation })).fp;
+    // Bild in eigener Abfrage: scheitert sie, laeuft der Kauf ohne Bild weiter.
+    const [{ fp }, farbe] = await Promise.all([
+      admin('query($h: String!, $pub: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) } }', { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation }),
+      admin('query Farbbild($v: ID!) { productVariant(id: $v) { media(first: 1) { nodes { id } } product { featuredMedia { id } } } }', { v: `gid://shopify/ProductVariant/${anfrage.variante}` }).then((d) => d.productVariant).catch(() => null)
+    ]);
     if (fp && !fp.tags.includes(TAG)) return nein('shopify-fehler');
     if (fp) {
       if (fp.publiziert === false && !(await veroeffentliche(fp.id))) return nein('shopify-fehler');
-      const c = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [variante] })).productVariantsBulkCreate;
+      const anlegen = async (v) => (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [v] })).productVariantsBulkCreate;
+      // Ohne eigenes Bild zeigt der Warenkorb das Produktbild, also die zuerst angefragte Farbe. Ein Bildfehler
+      // haelt den Kauf nie auf: dann ohne Bild anlegen, der Nachtlauf (neuSetzen) traegt es nach.
+      const mediaId = farbbildId(farbe, farbe?.product);
+      let c = mediaId ? await anlegen({ ...variante, mediaId }).catch(() => null) : null;
+      if (!c || c.userErrors.length) c = await anlegen(variante);
       if (c.userErrors.length) return nein('shopify-fehler');
       id = c.productVariants[0].id;
     } else {
@@ -313,7 +329,11 @@ export async function festpreis(admin, anfrage, opt) {
         metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
       };
       if (b.quelle.bild) input.files = [{ originalSource: b.quelle.bild, contentType: 'IMAGE' }];
-      const s = (await admin('mutation($i: ProductSetInput!) { productSet(input: $i, synchronous: true) { product { id variants(first: 1) { nodes { id } } } userErrors { message } } }', { i: input })).productSet;
+      const setzen = async (i) => (await admin('mutation($i: ProductSetInput!) { productSet(input: $i, synchronous: true) { product { id variants(first: 1) { nodes { id } } } userErrors { message } } }', { i })).productSet;
+      let s = await setzen(input);
+      // Auch hier haelt ein Bildfehler den Kauf nicht auf. Nur nach einer Fehlermeldung (dann wurde nichts angelegt),
+      // nie nach einem Abbruch: Das Produkt koennte schon da sein, der naechste Aufruf findet es am Handle.
+      if (s.userErrors.length && input.files) { const { files: _, ...ohneBild } = input; s = await setzen(ohneBild); }
       if (s.userErrors.length) return nein('shopify-fehler');
       id = s.product.variants.nodes[0].id;
       if (!(await veroeffentliche(s.product.id))) return nein('shopify-fehler');
@@ -348,6 +368,13 @@ const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { varia
   pageInfo { hasNextPage endCursor }
   nodes { id sku price compareAtPrice }
 } } }`;
+const FARBBILDER = `query Farbbilder($handle: String!) { quelle: productByIdentifier(identifier: { handle: $handle }) {
+  featuredMedia { id } variants(first: 100) { nodes { id media(first: 1) { nodes { id } } } }
+} }`;
+const FP_BILDER = `query FestpreisBilder($id: ID!, $after: String) { product(id: $id) { featuredMedia { id } variants(first: 100, after: $after) {
+  pageInfo { hasNextPage endCursor }
+  nodes { id sku media(first: 1) { nodes { id } } }
+} } }`;
 
 /**
  * Aktionsende und Preisaenderungen: Eine Festpreis-Variante behaelt ihren Preis, bis sie neu
@@ -356,22 +383,25 @@ const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { varia
  * jede vorhandene Variante mit derselben Rechnung neu und setzt abweichende Preise.
  * Er loescht nichts. Varianten, deren Quelle nicht mehr rechenbar ist (Produkt oder Farbe weg,
  * Mass ausserhalb der Grenzen), bleiben unveraendert und werden gezaehlt.
+ * Derselbe Lauf setzt an jeder Variante, die nicht das Bild ihrer Farbe zeigt, dieses Bild (`bilder`). Ein
+ * Bildfehler steht in `bildFehler` und haelt keinen Preis auf.
  * @param {(query: string, variables?: object) => Promise<object>} admin
- * @param {{heute: string, schreiben?: boolean}} opt  ohne `schreiben` nur zaehlen
- * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array}>}
+ * @param {{heute: string, schreiben?: boolean, nurBilder?: boolean}} opt  ohne `schreiben` nur zaehlen;
+ *   `nurBilder` laesst die Preise ganz aus (dann auch `varianten` 0)
+ * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array, bilder:Array, bildFehler:Array}>}
  */
 export async function neuSetzen(admin, opt) {
-  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [] };
+  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [], bilder: [], bildFehler: [] };
   let after = null;
   for (let seite = 0; seite < 200; seite += 1) {
     const p = (await admin(FP_PRODUKTE, { after })).products;
     for (const fp of p.nodes) {
       if (!fp.tags.includes(TAG) || !/^[a-z0-9-]{1,200}$/.test(fp.quelle?.value || '')) continue;
       bericht.produkte += 1;
-      const daten = await admin(DATEN, { handle: fp.quelle.value, kettel: KETTEL_HANDLE });
+      const daten = opt.nurBilder ? null : await admin(DATEN, { handle: fp.quelle.value, kettel: KETTEL_HANDLE });
       const aenderungen = [];
       let va = null;
-      for (let vs = 0; vs < 30; vs += 1) {
+      for (let vs = 0; !opt.nurBilder && vs < 30; vs += 1) {
         const v = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product.variants;
         for (const x of v.nodes) {
           const m = festpreisSkuLesen(x.sku);
@@ -394,11 +424,50 @@ export async function neuSetzen(admin, opt) {
           if (u.userErrors.length) bericht.fehler.push({ produkt: fp.handle, meldung: u.userErrors.map((e) => e.message).join('; ') });
         }
       }
+      try {
+        await bilderSetzen(admin, fp, opt, bericht);
+      } catch (e) {
+        bericht.bildFehler.push({ produkt: fp.handle, meldung: e.message });
+      }
     }
     if (!p.pageInfo.hasNextPage) break;
     after = p.pageInfo.endCursor;
   }
   return bericht;
+}
+
+/** Varianten, die im Warenkorb nicht das Bild ihrer Farbe zeigen. Farbe an der Quelle weg oder ohne Bild: nie dabei. */
+async function falscheBilder(admin, fp, soll) {
+  const falsch = [];
+  let after = null;
+  for (let seite = 0; seite < 30; seite += 1) {
+    const p = (await admin(FP_BILDER, { id: fp.id, after })).product;
+    for (const x of p.variants.nodes) {
+      const mediaId = soll.get(festpreisSkuLesen(x.sku)?.variante);
+      if (mediaId && mediaId !== farbbildId(x, p)) falsch.push({ id: x.id, sku: x.sku, mediaId });
+    }
+    if (!p.variants.pageInfo.hasNextPage) break;
+    after = p.variants.pageInfo.endCursor;
+  }
+  return falsch;
+}
+
+async function bilderSetzen(admin, fp, opt, bericht) {
+  const quelle = (await admin(FARBBILDER, { handle: fp.quelle.value })).quelle;
+  const soll = new Map((quelle?.variants.nodes ?? []).map((v) => [v.id.split('/').pop(), farbbildId(v, quelle)]));
+  const falsch = await falscheBilder(admin, fp, soll);
+  let offen = [];
+  if (opt.schreiben && falsch.length) {
+    const meldungen = [];
+    for (let i = 0; i < falsch.length; i += 50) {
+      const u = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }', { p: fp.id, v: falsch.slice(i, i + 50).map(({ id, mediaId }) => ({ id, mediaId })) })).productVariantsBulkUpdate;
+      meldungen.push(...u.userErrors.map((e) => e.message));
+    }
+    // Leere userErrors sind kein Beleg: zuruecklesen, was der Warenkorb jetzt zeigt.
+    offen = await falscheBilder(admin, fp, soll);
+    if (offen.length) bericht.bildFehler.push({ produkt: fp.handle, meldung: [`${offen.length} Variante(n) weiter mit falschem Bild`, ...new Set(meldungen)].join('; ') });
+  }
+  bericht.bilder.push(...falsch.filter((x) => !offen.some((o) => o.id === x.id)).map((x) => x.sku));
 }
 
 // Pilot hinter ROLLEN_BUNDLE. Kein Bundle in einem Bundle: dieselbe physische
