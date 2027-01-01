@@ -39,13 +39,14 @@ for (const [name, f] of Object.entries(wege)) {
   });
 }
 
-test('Fehlerzweig zeigt Grund vorlesbar, Dauer 8 s, sonst 3 s', () => {
+// Der Konfigurator laesst die Meldung stehen, bis der Kunde handelt (kaufhuerden-3692.test.mjs).
+test('Fehlerzweig zeigt Grund vorlesbar, beim Laengenzuschnitt 8 s, sonst 3 s', () => {
   for (const d of ['tp-einfass-konfigurator.js', 'tp-laengen-zuschnitt.js', 'tp-unterlage-vorschlag.js']) {
     const s = readFileSync(new URL(`../../assets/${d}`, import.meta.url), 'utf8');
     assert.match(s, /aria-live', 'polite'/, d);
     assert.match(s, /grund \? err\.knopf \|\| 'Nicht hinzugefügt' : 'Nicht hinzugefügt – /, d);
     assert.match(s, /return ablehnung\(r\)/, d);
-    if (!d.includes('unterlage')) assert.match(s, /grund \? 8000 : 3000/, d);
+    if (d.includes('laengen')) assert.match(s, /grund \? 8000 : 3000/, d);
   }
 });
 

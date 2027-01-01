@@ -83,6 +83,17 @@
     return basis;
   }
 
+  // Dieselbe Eingabe als Meter gelesen, in cm ("3,5" -> 350), fuer den antippbaren
+  // Vorschlag: Die Zifferntastatur am Handy kennt kein "m" (#3692). 0 = keiner.
+  // Nur mit Komma/Punkt oder unter 10: "45" sind kaum 45 m.
+  function meterVorschlag(text) {
+    var r = leseCm(text);
+    if (!r.bereich || !r.ohneEinheit || r.cm >= MIN_CM) return 0;
+    if (!/[.,]/.test(text) && r.cm >= 10) return 0;
+    var alsMeter = leseCm(text + 'm');
+    return alsMeter.fehler ? 0 : alsMeter.cm;
+  }
+
   function m2(breiteCm, laengeCm) {
     return Math.round(breiteCm * laengeCm / 100) / 100;
   }
@@ -472,6 +483,7 @@
     reserveText: reserveText,
     leseCm: leseCm,
     fehlerText: fehlerText,
+    meterVorschlag: meterVorschlag,
     finderRaum: finderRaum,
     rolleVorschlag: rolleVorschlag,
     autoRichtung: autoRichtung,
@@ -506,6 +518,40 @@ if (typeof document !== 'undefined') (function () {
     return true;
   }
 
+  // Knopf "3,50 m × 4,50 m übernehmen": schreibt die Felder in cm um. Nur der Tipp des
+  // Kunden rechnet um. Der Fokus bleibt im Feld, damit beim Tippen nichts verrutscht.
+  function meterKnopf(knopf) {
+    if (!knopf) return function () {};
+    var offen = [];
+    var stand = [];
+    var frist;
+    function zeigen(felder) {
+      offen = felder;
+      if (offen.length) {
+        knopf.textContent = offen.map(function (f) { return RM.fmtZahl(RM.meterVorschlag(f.value) / 100, 2) + '\u00a0m'; }).join(' × ') + ' übernehmen';
+      }
+      knopf.hidden = !offen.length;
+    }
+    knopf.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    knopf.addEventListener('click', function () {
+      var felder = offen;
+      if (!felder.length) return;
+      felder.forEach(function (f) { f.value = String(RM.meterVorschlag(f.value)); });
+      var ziel = felder.indexOf(document.activeElement) === -1 ? felder[0] : document.activeElement;
+      ziel.focus({ preventScroll: true });
+      feuer(ziel, 'input');
+    });
+    return function (felder) {
+      var alle = felder.filter(function (f) { return RM.meterVorschlag(f.value); });
+      if (alle.length === stand.length && alle.every(function (f, i) { return f === stand[i].feld && f.value === stand[i].wert; })) return;
+      stand = alle.map(function (f) { return { feld: f, wert: f.value }; });
+      clearTimeout(frist);
+      // "3" kann der Anfang von "350" sein: ohne Komma erst nach einer Tipppause.
+      zeigen(alle.filter(function (f) { return /[.,]/.test(f.value); }));
+      if (offen.length < alle.length) frist = setTimeout(function () { zeigen(alle); }, 700);
+    };
+  }
+
   // ---- Rollenware -------------------------------------------------------
   function initRolle(box) {
     if (box.getAttribute('data-tp-rm-init') === '1') return;
@@ -521,6 +567,7 @@ if (typeof document !== 'undefined') (function () {
     var lIn = box.querySelector('[data-rm-laenge]');
     var aus = box.querySelector('[data-rm-ergebnis]');
     var fehler = box.querySelector('[data-rm-fehler]');
+    var zeigeMeter = meterKnopf(box.querySelector('[data-rm-meter]'));
     // Dielenoptik (snippet setzt data-rm-muster): der Kunde waehlt die
     // Laufrichtung ueber zwei kleine Bilder. Bis dahin gilt RM.autoRichtung -
     // entlang der laengeren Seite, die kuerzere liegt quer, ein Stueck reicht.
@@ -1028,6 +1075,7 @@ if (typeof document !== 'undefined') (function () {
       // haengt per aria-describedby an beiden Feldern (Liquid).
       feldStatus(bIn, b.fehler);
       feldStatus(lIn, l.fehler);
+      zeigeMeter([bIn, lIn]);
       // Ein fehlerhaftes Feld meldet sich sofort, auch wenn das andere noch
       // leer ist (#3014: Breite 0 blieb ohne Fehlerzeile).
       if (b.fehler || l.fehler) {
@@ -1143,6 +1191,7 @@ if (typeof document !== 'undefined') (function () {
     var summeEl = box.querySelector('[data-rm-summe]');
     var fehler = box.querySelector('[data-rm-fehler]');
     var ok = box.querySelector('[data-rm-uebernehmen]');
+    var zeigeMeter = meterKnopf(box.querySelector('[data-rm-meter]'));
     var nr = 0;
 
     function neueZeile() {
@@ -1197,6 +1246,11 @@ if (typeof document !== 'undefined') (function () {
           ? 'Bitte jede Zeile mit Breite und Länge ausfüllen (z. B. 350 oder 3,5 m).'
           : RM.fehlerText(zz.reduce(function (t, z) { return t.concat(z.breite, z.laenge); }, []));
       }
+      // Vorschlag fuer die erste Zeile mit einer Meterzahl, danach kommt die naechste.
+      var meterZeile = Array.prototype.filter.call(liste.querySelectorAll('[data-rm-zeile]'), function (z, i) {
+        return RM.meterVorschlag(zz[i].breite) || RM.meterVorschlag(zz[i].laenge);
+      })[0];
+      zeigeMeter(meterZeile ? Array.prototype.slice.call(meterZeile.querySelectorAll('input')) : []);
       var leer = s.raeume ? RM.leereRaeume(zz) : [];
       var namen = [];
       liste.querySelectorAll('[data-rm-zeile]').forEach(function (z, i) {
