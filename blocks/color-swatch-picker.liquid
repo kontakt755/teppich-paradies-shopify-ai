@@ -923,7 +923,9 @@
       // Verlaufseintrag an): Der erreichte Eintrag kann ?variant= einer frueheren Farbe tragen,
       // Farbfeld, Formular und Galerie zeigen aber weiter die gewaehlte. Die Rechner lesen die
       // Adresse - bestellt wurde dann die alte Farbe. Es gilt, was sichtbar ist (wie in
-      // assets/tp-laengen-zuschnitt.js). Capture: vor den popstate-Hoerern der Rechner.
+      // assets/tp-laengen-zuschnitt.js). Capture: vor den popstate-Hoerern der Rechner - in Safari.
+      // Chrome ruft sie am Fenster in der Reihenfolge der Anmeldung auf: Wurde die Farbwahl neu
+      // geladen, hat der Rechner die alte Farbe schon gelesen. Deshalb die sichtbare danach melden.
       const startVariantId = String({{ selected_variant.id | json }});
       window.addEventListener('popstate', function() {
         const url = new URL(window.location.href);
@@ -934,6 +936,10 @@
         url.searchParams.set('variant', variant.id);
         // Stand am Eintrag behalten (Laeufer, Rollenware, Warenkorb-Fenster merken sich dort etwas).
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        setTimeout(function() {
+          if (!picker.isConnected || !gewaehlt.checked) return;
+          document.dispatchEvent(new CustomEvent('tp:farbe-wechsel', { detail: { variantId: String(variant.id) } }));
+        }, 0);
       }, true);
 
       syncSwatchUI({{ selected_color | json }});
