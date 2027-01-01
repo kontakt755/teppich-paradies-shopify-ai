@@ -998,11 +998,12 @@
     Raummass-Helfer (Inhaber 2026-10-02): Raummasse eingeben, Bestellmass mit
     oder ohne Zugabe uebernehmen. Befuellt nur die Felder darueber. Seit 23.12.2026 ein
     leiser Textlink unter den Feldern: Unterstuetzung, kein Pflichtschritt.
-    Produkte mit Tag "ohne-raummass" zeigen ihn nur nach einer gueltigen
-    Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
+    Mit Tag "ohne-raummass" steht er nur bei Teppichboden ausser Nadelfilz
+    immer da, sonst nur nach gueltiger Finder-Uebergabe. Wunschmass bleibt
+    ausgeschlossen.
   {%- endcomment -%}
   {%- if tp_rc_helfer -%}
-    <div data-rwc-body>{% render 'tp-raummass', art: 'rolle', id: tp_rc_id, muster: tp_rc_dielen, nur_finder: tp_rc_ohne_raum %}</div>
+    <div data-rwc-body>{% render 'tp-raummass', art: 'rolle', id: tp_rc_id, muster: tp_rc_dielen, nur_finder: tp_rc_ohne_raum, produkt: product %}</div>
   {%- endif -%}
 
   <p class="tp-rwc-note tp-rwc-note-tipp" data-meter-tipp hidden data-rwc-body></p>

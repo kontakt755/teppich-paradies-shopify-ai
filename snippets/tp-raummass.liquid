@@ -14,7 +14,17 @@
   @param {string} id - Kennung des umgebenden Blocks
   @param {boolean} [muster] - Dielenoptik: Laufrichtung per Bild waehlen
   @param {boolean} [nur_finder] - Meterware-Hilfe nur bei gueltiger Finder-Uebergabe zeigen
+  @param {product} [produkt] - Teppichboden ausser Nadelfilz zeigt sie trotz nur_finder
 {% enddoc %}
+{%- liquid
+  # Benutzer 2026-12-30: Raumhilfe auch bei Teppichboden ohne Raummass, sie
+  # rechnet dort nur Rollenbreite x Laenge. Nadelfilz bleibt ohne (Inhaber 2026-10-03).
+  if nur_finder and produkt.type == 'Teppichboden'
+    unless produkt.tags contains 'Nadelfilz'
+      assign nur_finder = false
+    endunless
+  endif
+-%}
 {%- render 'tp-skript-spaet', datei: 'tp-raummass.js' -%}
 {%- if art == 'paket' -%}
 <details class="tp-rm tp-rm--paket" data-tp-rm-paket>
