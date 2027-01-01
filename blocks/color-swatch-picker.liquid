@@ -919,6 +919,23 @@
         document.dispatchEvent(new CustomEvent('tp:farbe-wechsel', { detail: { variantId: String(variant.id) } }));
       });
 
+      // Zurueck/Vor innerhalb der Seite (schon ein Sprunglink wie #bewertungen legt einen
+      // Verlaufseintrag an): Der erreichte Eintrag kann ?variant= einer frueheren Farbe tragen,
+      // Farbfeld, Formular und Galerie zeigen aber weiter die gewaehlte. Die Rechner lesen die
+      // Adresse - bestellt wurde dann die alte Farbe. Es gilt, was sichtbar ist (wie in
+      // assets/tp-laengen-zuschnitt.js). Capture: vor den popstate-Hoerern der Rechner.
+      const startVariantId = String({{ selected_variant.id | json }});
+      window.addEventListener('popstate', function() {
+        const url = new URL(window.location.href);
+        if (!picker.isConnected || !url.pathname.endsWith(new URL(productUrl, url).pathname)) return;
+        const gewaehlt = swatchInputs.find(function(input) { return input.checked; });
+        const variant = gewaehlt && findMatchingVariant(gewaehlt.value);
+        if (!variant || String(variant.id) === (url.searchParams.get('variant') || startVariantId)) return;
+        url.searchParams.set('variant', variant.id);
+        // Stand am Eintrag behalten (Laeufer, Rollenware, Warenkorb-Fenster merken sich dort etwas).
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }, true);
+
       syncSwatchUI({{ selected_color | json }});
     })();
   </script>
