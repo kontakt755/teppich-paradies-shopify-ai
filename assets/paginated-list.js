@@ -12,6 +12,7 @@ import { PaginatedListAspectRatioHelper } from '@theme/paginated-list-aspect-rat
  * @property {HTMLSpanElement} [viewMorePrevious] - The view more previous button.
  * @property {HTMLSpanElement} [viewMoreNext] - The view more next button.
  * @property {HTMLElement[]} [cards] - The cards elements.
+ * @property {HTMLAnchorElement} [tpBlaetterlink] - TP: Link auf die naechste Seite in der Marke unter dem Raster.
  *
  * @extends Component<Refs>
  */
@@ -256,10 +257,33 @@ export default class PaginatedList extends Component {
 
     // TP: ersetzen statt anhaengen - sonst braucht "Zurueck" je nachgeladener Seite einen Druck.
     history.replaceState(history.state, '', nextPage.url.toString());
+    this.#setzeBlaetterlink(nextPage);
 
     requestIdleCallback(() => {
       this.#fetchPage('next');
     });
+  }
+
+  /**
+   * TP (Aufgabe 3531): Unter dem Raster steht ein echter Link auf die naechste Seite
+   * (snippets/product-grid). Nach dem Nachladen zeigt er auf die naechste noch nicht
+   * geladene Seite; ist die letzte geladen, entfaellt er. Steht der Fokus gerade
+   * darauf, bleibt er stehen - sonst fiele der Fokus an den Seitenanfang.
+   *
+   * @param {{ page: number, url: URL }} geladen - Die eben eingesetzte Seite
+   */
+  #setzeBlaetterlink(geladen) {
+    const link = this.refs.tpBlaetterlink;
+    if (!link) return;
+
+    const folge = new URL(geladen.url);
+    folge.searchParams.set('page', (geladen.page + 1).toString());
+
+    if (this.#shouldUsePage({ page: geladen.page + 1 })) {
+      link.setAttribute('href', folge.pathname + folge.search);
+    } else if (document.activeElement !== link) {
+      link.remove();
+    }
   }
 
   async #renderPreviousPage() {
