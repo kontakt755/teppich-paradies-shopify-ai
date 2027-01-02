@@ -1,0 +1,71 @@
+{{ 'tp-start-abschnitte.css' | asset_url | stylesheet_tag }}
+{%- comment -%}
+  TP Info-Schritte (w-737, ENTWURF 2026-12-18): Seite "Was jetzt passiert nach
+  Ihrer Bestellung". Nummerierte Schritte mit Titel und Text, darunter die
+  Wege zu uns. Keine Lieferzeit-Zahlen im Text (Messung vom 09.11. durch die
+  Weihnachtspause ueberholt) - die Zeit steht in der Bestaetigung der Bestellung.
+  Der Text kommt aus den Einstellungen, damit er ohne Code angepasst wird.
+{%- endcomment -%}
+{%- assign tel_raw = section.settings.telefon | remove: ' ' | remove: '/' -%}
+{%- assign tel_link = tel_raw | remove_first: '0' | prepend: '+49' -%}
+<section class="tp-s-sec tp-is" aria-labelledby="tp-is-h1">
+  <div class="tp-s-wrap tp-is__wrap">
+    <h1 id="tp-is-h1" class="tp-s-h2 tp-is__h1">{{ section.settings.heading | escape }}</h1>
+    {%- if section.settings.text != blank -%}<div class="tp-is__lead">{{ section.settings.text }}</div>{%- endif -%}
+    <ol class="tp-is__liste">
+      {%- for block in section.blocks -%}
+        <li class="tp-is__schritt" {{ block.shopify_attributes }}>
+          <h2 class="tp-s-h3 tp-is__titel">{{ block.settings.titel | escape }}</h2>
+          <p>{{ block.settings.text | escape }}</p>
+        </li>
+      {%- endfor -%}
+    </ol>
+    <div class="tp-is__kontakt">
+      <h2 class="tp-s-h3">{{ section.settings.kontakt_heading | escape }}</h2>
+      <p>{{ section.settings.kontakt_text | escape }}</p>
+      <div class="tp-is__ctas">
+        <a class="tp-s-btn tp-s-btn--primary" href="tel:{{ tel_link }}">{{ section.settings.telefon | escape }}</a>
+        {%- if section.settings.rueckruf_link != blank -%}<a class="tp-s-btn" href="{{ section.settings.rueckruf_link }}">Rückruf anfordern</a>{%- endif -%}
+      </div>
+    </div>
+  </div>
+</section>
+
+{% stylesheet %}
+  .tp-is__wrap { max-width: 760px; }
+  .tp-is__lead { margin-top: 12px; font-size: var(--tp-fs-md); }
+  .tp-is__liste { list-style: none; counter-reset: tp-is; margin: 28px 0 0; padding: 0; display: grid; gap: 20px; }
+  .tp-is__schritt { counter-increment: tp-is; position: relative; padding: 4px 0 0 52px; }
+  .tp-is__schritt::before { content: counter(tp-is); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--tp-ink, #222); color: #fff; font-size: var(--tp-fs-md); font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .tp-is__titel { margin: 0 0 4px; }
+  .tp-is__schritt p { margin: 0; font-size: var(--tp-fs-md); line-height: 1.5; }
+  .tp-is__kontakt { margin-top: 36px; padding: 20px; border: 1px solid var(--tp-linie, #e3e3e3); border-radius: var(--tp-r-karte, 10px); }
+  .tp-is__kontakt p { margin: 6px 0 0; }
+  .tp-is__ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Info-Schritte",
+  "tag": "div",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Überschrift (H1)", "default": "Was jetzt passiert" },
+    { "type": "richtext", "id": "text", "label": "Einleitung" },
+    { "type": "text", "id": "kontakt_heading", "label": "Überschrift Kontakt", "default": "Fragen zu Ihrer Bestellung?" },
+    { "type": "text", "id": "kontakt_text", "label": "Text Kontakt" },
+    { "type": "text", "id": "telefon", "label": "Telefon", "default": "03301 573 37 20" },
+    { "type": "url", "id": "rueckruf_link", "label": "Link Rückruf-Seite (optional)" }
+  ],
+  "blocks": [
+    {
+      "type": "schritt",
+      "name": "Schritt",
+      "settings": [
+        { "type": "text", "id": "titel", "label": "Titel", "default": "Bestätigung" },
+        { "type": "textarea", "id": "text", "label": "Text" }
+      ]
+    }
+  ],
+  "presets": [ { "name": "TP Info-Schritte" } ]
+}
+{% endschema %}

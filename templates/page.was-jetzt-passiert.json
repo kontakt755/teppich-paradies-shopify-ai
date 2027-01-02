@@ -1,0 +1,71 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "main": {
+      "type": "tp-info-schritte",
+      "blocks": {
+        "s1": {
+          "type": "schritt",
+          "settings": {
+            "titel": "Bestätigung",
+            "text": "Sie erhalten eine E-Mail mit Ihrer Bestellnummer. Kommt sie nicht an, sehen Sie bitte im Spam-Ordner nach oder rufen Sie uns an."
+          }
+        },
+        "s2": {
+          "type": "schritt",
+          "settings": {
+            "titel": "Wir bereiten Ihre Bestellung vor",
+            "text": "Meterware und Teppiche nach Maß werden für Sie zugeschnitten."
+          }
+        },
+        "s3": {
+          "type": "schritt",
+          "settings": {
+            "titel": "Versand",
+            "text": "Sobald Ihre Bestellung unterwegs ist, erhalten Sie eine Versandbestätigung per E-Mail. Meterware kommt per Spedition frei Bordsteinkante."
+          }
+        },
+        "s4": {
+          "type": "schritt",
+          "settings": {
+            "titel": "Muster",
+            "text": "Muster kommen per Post. Musterbriefe haben keine Sendungsnummer, und es kann sein, dass Ihre Muster in mehreren Umschlägen und zu unterschiedlichen Zeiten ankommen."
+          }
+        },
+        "s5": {
+          "type": "schritt",
+          "settings": {
+            "titel": "Wenn etwas nicht stimmt",
+            "text": "Rufen Sie uns an oder schreiben Sie uns. Wir kümmern uns darum."
+          }
+        }
+      },
+      "block_order": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5"
+      ],
+      "settings": {
+        "heading": "Was jetzt passiert",
+        "text": "<p>Danke für Ihre Bestellung bei Teppich Paradies. So geht es weiter.</p>",
+        "kontakt_heading": "Fragen zu Ihrer Bestellung?",
+        "kontakt_text": "Mo bis Fr 8:30 bis 18:00 Uhr, Sa 8:30 bis 14:30 Uhr. Oder per E-Mail an kontakt@teppich-paradies.net.",
+        "telefon": "03301 573 37 20",
+        "rueckruf_link": "/pages/rueckruf"
+      }
+    }
+  },
+  "order": [
+    "main"
+  ]
+}

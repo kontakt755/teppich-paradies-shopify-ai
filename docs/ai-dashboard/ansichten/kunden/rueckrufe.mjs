@@ -91,7 +91,7 @@ function rueckrufZeileHtml(z) {
   return `<div class="row rueckruf-row">
     ${termin ? terminKarteHtml(z) : `<div>
       <div class="t">${esc(z.kundenname)} ${ausMail ? '<span class="badge plain">noch keine Bestellung</span>' : `<span class="muted small mono">${esc(z.orderName)}</span>`}${z.testbestellung ? ' <span class="badge plain">Testbestellung</span>' : ''}</div>
-      <div class="m">${ausMail ? `${esc(z.thema)} aus dem Warenkorb · ${eingangText(z)}` : `${esc(z.thema)}${z.wunschzeit ? ` · Wunschzeit: ${esc(z.wunschzeit)}` : ''} · seit ${fmtDate(z.datum)}`}</div>
+      <div class="m">${ausMail ? `${esc(z.thema)} ${z.thema === 'Musterberatung' ? 'aus dem Warenkorb' : 'über die Website'}${z.wunschzeit ? ` · Wunschzeit: ${esc(z.wunschzeit)}` : ''} · ${eingangText(z)}` : `${esc(z.thema)}${z.wunschzeit ? ` · Wunschzeit: ${esc(z.wunschzeit)}` : ''} · seit ${fmtDate(z.datum)}`}</div>
       <div class="tel-gross">${kontaktHtml(z)}</div>
       ${mailAngaben(z)}
       ${z.notiz ? `<div class="small muted">Notiz: ${esc(z.notiz)}</div>` : ''}
@@ -153,7 +153,7 @@ export function viewKundenRueckrufe() {
   const tests = zeilen.filter(z => z.status !== 'erledigt' && z.testbestellung);
   return `
     ${auftrag ? `<p>${rueckweg()} · <a href="#/kunden?tab=rueckrufe">Alle Rückrufe</a></p>` : ''}
-    <p class="small muted" style="margin:0 0 10px">Alle Bestellungen mit Beratungswunsch, Maßprüfung „Ja" oder angefragter Verlegung, jede Musterberatung aus dem Warenkorb und jede als „Falsch geliefert“ gemeldete Bestellung – „Nicht erreicht“ zuerst, sonst älteste zuerst. Nachgefasst wird nur hier, nicht in der Laden-Ansicht. Status und Notiz werden lokal auf diesem Mac gespeichert.</p>
+    <p class="small muted" style="margin:0 0 10px">Alle Bestellungen mit Beratungswunsch, Maßprüfung „Ja" oder angefragter Verlegung, jede Musterberatung aus dem Warenkorb, jede Bitte von der Seite „Rückruf anfordern“ und jede als „Falsch geliefert“ gemeldete Bestellung – „Nicht erreicht“ zuerst, sonst älteste zuerst. Nachgefasst wird nur hier, nicht in der Laden-Ansicht. Status und Notiz werden lokal auf diesem Mac gespeichert.</p>
     <div class="rows">${offen.length ? offen.map(rueckrufZeileHtml).join('') : emptyState('Keine offenen Rückrufe.', '')}</div>
     ${tests.length ? `<details style="margin-top:14px"><summary>${tests.length} aus Testbestellungen</summary><div class="rows">${tests.map(rueckrufZeileHtml).join('')}</div></details>` : ''}
     ${erledigt.length ? `<details ${auftrag ? 'open' : ''} style="margin-top:14px"><summary>${erledigt.length} erledigt</summary><div class="rows">${erledigt.map(rueckrufZeileHtml).join('')}</div></details>` : ''}

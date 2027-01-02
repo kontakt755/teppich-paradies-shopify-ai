@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { wegwerfOrdner } from '../../../scripts/test-temp.mjs';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
-import { ausFormularMail, automatischUebernehmbar, rueckrufAusMail, BETREFF_MUSTERBERATUNG, MAILFELDER } from '../lib/serviceanfragen.mjs';
+import { ausFormularMail, automatischUebernehmbar, rueckrufAusMail, BETREFF_MUSTERBERATUNG, BETREFF_RUECKRUF, BETREFF_KEIN_SERVICE, MAILFELDER } from '../lib/serviceanfragen.mjs';
 import { leiteTodosAb } from '../lib/todos.mjs';
 import { uebernehmen, bekannt, AKTEUR } from '../../../operations/scripts/serviceanfragen.mjs';
 import { leseAlle as leseService, serviceanfragenPfad } from '../../../operations/lib/serviceanfragen.mjs';
@@ -236,4 +236,61 @@ test('Ohne Telefon: Zeile zeigt die E-Mail als Link, To-do sagt "per Mail antwor
   assert.equal(todos[0].kontext, 'Musterberatung · 1 Muster angefragt · eingegangen heute · 2× angefragt · keine Telefonnummer, per Mail antworten');
   const ohneAlles = leiteTodosAb({ bestellzeilen: [], rueckrufe: [{ ...zeile, email: null }] }, { sicht: 'laden', jetzt: new Date('2026-11-06T15:00:00Z') });
   assert.match(ohneAlles[0].kontext, /keine Telefonnummer$/);
+});
+
+// Seite "Rückruf anfordern" (sections/tp-rueckruf.liquid, w-758): derselbe Weg, anderer Betreff.
+const SEITE_TEXT = `Betreff:
+Rückruf
+
+Anliegen:
+Rückruf
+
+Herkunft:
+
+
+Name:
+Erika Beispiel
+
+Telefon:
+030 1234567
+
+E-Mail:
+erika@example.com
+
+Wunschzeitraum:
+vormittags
+`;
+
+test('Rückruf-Seite: Bitte landet mit Wunschzeit in der Rückrufliste und auf "Heute", nicht bei den Service-Anfragen', async () => {
+  const section = fs.readFileSync(path.join(REPO, 'sections/tp-rueckruf.liquid'), 'utf8');
+  assert.match(section, new RegExp(`name="contact\\[Betreff\\]" value="${BETREFF_RUECKRUF}"`), 'Betreff steht so im Theme');
+  const standard = { name: 'Name', email: 'E-Mail' };
+  for (const [, feld] of section.matchAll(/name="contact\[([^\]]+)\]"/g)) assert.ok(MAILFELDER.includes(standard[feld] || feld), `Feld „${feld}“`);
+  assert.ok(BETREFF_KEIN_SERVICE.includes(BETREFF_RUECKRUF));
+  assert.equal(automatischUebernehmbar(ausFormularMail(SEITE_TEXT)).ok, false);
+
+  const privatDir = wegwerfOrdner('tp-rueckruf-seite-');
+  const jetzt = new Date('2027-01-05T08:20:00Z');
+  const m = mail('s1', { datum: '2027-01-05T08:12:00Z', betreff: 'Neue Kundennachricht vom 5. Januar 2027 um 09:12', text: SEITE_TEXT });
+  assert.deepEqual(uebernehmen([m], { privatDir, jetzt }), { angelegt: [], uebersprungen: [], rueckrufe: [{ mailId: 's1' }] });
+  assert.deepEqual(leseService(serviceanfragenPfad(privatDir)), []);
+  const [zeile] = rueckrufliste({ auftraege: [] }, leseRueckrufe(rueckrufePfad(privatDir)));
+  assert.deepEqual([zeile.thema, zeile.wunschzeit, zeile.kundenname, zeile.telefon, zeile.muster], ['Rückrufwunsch', 'vormittags', 'Erika Beispiel', '030 1234567', []]);
+  const [todo] = leiteTodosAb({ bestellzeilen: [], rueckrufe: [{ ...zeile, status: 'offen' }] }, { sicht: 'laden', jetzt });
+  assert.deepEqual([todo.titel, todo.kontext], ['Zurückrufen: Erika Beispiel', 'Rückrufwunsch · Wunschzeit vormittags · eingegangen heute']);
+
+  const { state } = await import('../kern/zustand.mjs');
+  const { kunden } = await import('../ansichten/kunden/gemeinsam.mjs');
+  const { viewKundenRueckrufe } = await import('../ansichten/kunden/rueckrufe.mjs');
+  state.route = { view: 'kunden', params: new URLSearchParams('tab=rueckrufe') };
+  kunden.rueckrufe = { verfuegbar: true, zeilen: [{ ...zeile, status: 'offen' }] };
+  try {
+    assert.match(viewKundenRueckrufe(), /Rückrufwunsch über die Website · Wunschzeit: vormittags · eingegangen/);
+  } finally { kunden.rueckrufe = null; }
+
+  // Zweite Bitte derselben Person: ein Eintrag, die neuere Wunschzeit gilt.
+  uebernehmen([{ ...m, id: 's2', datum: '2027-01-05T09:00:00Z', text: SEITE_TEXT.replace('vormittags', 'ab 16 Uhr') }], { privatDir, jetzt });
+  const alle = leseRueckrufe(rueckrufePfad(privatDir));
+  assert.deepEqual(Object.keys(alle), ['mail-s1']);
+  assert.equal(alle['mail-s1'].wunschzeit, 'ab 16 Uhr');
 });
