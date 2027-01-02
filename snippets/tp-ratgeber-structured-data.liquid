@@ -35,7 +35,14 @@
   assign rg_s_marke = shop.name | replace: 'TeppichParadies', 'Teppich Paradies'
   assign rg_s_org_id = request.origin | append: '/#organization'
 
-  assign rg_s_geaendert = artikel.updated_at | default: artikel.published_at
+  # dateModified: derselbe Tag wie das sichtbare "Aktualisiert", sonst die Veroeffentlichung
+  capture rg_s_geaendert
+    render 'tp-ratgeber-datum', artikel: artikel
+  endcapture
+  assign rg_s_geaendert = rg_s_geaendert | strip
+  if rg_s_geaendert == blank
+    assign rg_s_geaendert = artikel.published_at
+  endif
 
   # Ohne eigenes Titelbild: Bereichsbild des Blogs (snippets/tp-ratgeber-ersatzbild)
   assign rg_s_bild = artikel.image

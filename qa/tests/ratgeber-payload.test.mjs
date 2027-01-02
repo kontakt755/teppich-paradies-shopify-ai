@@ -32,6 +32,12 @@ test('h1 im Text und unbekannte Auswahlwerte werden abgelehnt', () => {
   assert.match(gruende, /art "Werbung"/);
 });
 
+test('Überarbeitungsdatum: nie bei neuen Artikeln, in der Quelle gesperrt statt still ignoriert', () => {
+  assert.equal(baueEingabe(meta(), HTML, OPT).article.metafields.find(f => f.key === 'ueberarbeitet_am'), undefined);
+  const m = meta(); m.metafields.ueberarbeitet_am = '2027-01-20';
+  assert.match(pruefeFreigabe(m, HTML).join(' '), /--gross-ueberarbeitet/);
+});
+
 test('HTML-Kommentare gehen nicht in den Shop', () => {
   assert.equal(ohneKommentare('<p>a</p> <!-- Notiz -->\n<p>b</p>'), '<p>a</p>\n<p>b</p>');
 });

@@ -50,6 +50,8 @@ export function pruefeFreigabe(meta, html) {
   const marken = (html.match(/PRUEFEN/g) || []).length;
   if (marken > 0) gruende.push(`${marken} offene PRUEFEN-Marke(n)`);
   if (!meta.metafields?.kurzantwort?.trim()) gruende.push('kurzantwort fehlt');
+  // Sonst bliebe ein Datum in der Quelle still ohne Wirkung. Neue Artikel brauchen keins (es gilt die Veroeffentlichung).
+  if (meta.metafields?.ueberarbeitet_am) gruende.push('ueberarbeitet_am gehoert nicht in die Quelle - setzen mit ratgeber:abgleich --gross-ueberarbeitet');
   if (/<h1[\s>]/i.test(html)) gruende.push('h1 im Text (die H1 ist der Artikeltitel)');
   if (meta.metafields?.art && !ERLAUBTE_ART.includes(meta.metafields.art)) gruende.push(`art "${meta.metafields.art}" ist kein erlaubter Wert`);
   const fremd = (meta.metafields?.cta || []).filter(wert => !ERLAUBTE_CTA.includes(wert));
@@ -151,6 +153,7 @@ function main() {
   }
   process.stdout.write(`${JSON.stringify({ bereit, gesperrt }, null, 2)}\n`);
   if (gesperrt.length) process.stderr.write(`${gesperrt.length} Artikel gesperrt, ${bereit.length} bereit.\n`);
+  if (bereit.length) process.stderr.write('Überarbeitungsdatum nicht gesetzt: Bei neuen Artikeln gilt die Veröffentlichung.\n');
   process.exitCode = gesperrt.length && !bereit.length ? 1 : 0;
 }
 
