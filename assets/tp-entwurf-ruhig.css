@@ -1,0 +1,393 @@
+/*
+  TP Entwurf "ruhig" (Stand 2026-12-18) - NUR ENTWURF, nicht fuer Live gedacht.
+  Eine abschaltbare Ebene: nimmt man die Zeile in layout/theme.liquid weg, ist alles zurueck.
+  Ziel: weniger Vorlagen-Optik (Pillen, Schatten, Versalien-Labels, Verlaufs-Plaketten),
+  ruhige Marken-Optik wie bei grossen Shops. Nur Darstellung: kein Markup, keine Links,
+  keine Ueberschriften, keine Texte, kein JSON-LD veraendert (SEO/SEA unberuehrt).
+  Die Selektoren tragen :not(#tp-e), damit sie jede Klassenregel uebertrumpfen, egal in
+  welcher Reihenfolge das CSS geladen wird.
+*/
+
+/* 1. Tokens: eckig statt rund, flach statt Schatten */
+:root {
+  --tp-r-knopf: 2px;
+  --tp-r-karte: 2px;
+  --tp-r-pille: 2px;
+  --tp-r: 2px;
+  --tp-r-lg: 2px;
+  --tp-schatten: 0 0 0 1px var(--tp-linie-2, #d5cec4);
+  --tp-shadow: 0 0 0 1px var(--tp-linie-2, #d5cec4);
+}
+
+/* 2. Ueberschriften: ein ruhiges Gewicht, keine enge Laufweite */
+html:not(#tp-e) :is(h1, h2, h3, h4) { font-weight: 600; letter-spacing: 0; }
+
+/* 3. Pillen werden eckig (2 px) */
+html:not(#tp-e) .menu-drawer .tp-dn-cta,
+html:not(#tp-e) .menu-drawer .tp-dn-foot,
+html:not(#tp-e) .menu-drawer .tp-dn-kachel,
+html:not(#tp-e) .menu-drawer .tp-dn-kachel__media,
+html:not(#tp-e) .menu-drawer .tp-dn-quick__btn,
+html:not(#tp-e) .menu-drawer .tp-dn-row,
+html:not(#tp-e) .menu-drawer .tp-dn-row__count,
+html:not(#tp-e) .menu-drawer .tp-dn-row__media,
+html:not(#tp-e) .menu-drawer .tp-nav-link,
+html:not(#tp-e) .menu-drawer .tp-nav-link__count,
+html:not(#tp-e) .menu-drawer__navigation .menu-drawer__menu--grid .menu-drawer__link-image,
+html:not(#tp-e) .tp-af__ok,
+html:not(#tp-e) .tp-arb__badge,
+html:not(#tp-e) .tp-arb__chip,
+html:not(#tp-e) .tp-auswege__liste a,
+html:not(#tp-e) .tp-ba__chip,
+html:not(#tp-e) .tp-ba__quality,
+html:not(#tp-e) .tp-ba__route,
+html:not(#tp-e) .tp-besch-chips a,
+html:not(#tp-e) .tp-bf-art,
+html:not(#tp-e) .tp-bf-bequem,
+html:not(#tp-e) .tp-bf-chip,
+html:not(#tp-e) .tp-bf-dlg,
+html:not(#tp-e) .tp-bf-dlg__zu,
+html:not(#tp-e) .tp-bf-dlg__zurueck,
+html:not(#tp-e) .tp-bf-eingabe,
+html:not(#tp-e) .tp-bf-farbe,
+html:not(#tp-e) .tp-bf-fehler,
+html:not(#tp-e) .tp-bf-kontaktweg span,
+html:not(#tp-e) .tp-bf-ladefehler,
+html:not(#tp-e) .tp-bf-optik,
+html:not(#tp-e) .tp-bf-preis,
+html:not(#tp-e) .tp-bf-raumpreis,
+html:not(#tp-e) .tp-bf-schneller,
+html:not(#tp-e) .tp-bf-sonder,
+html:not(#tp-e) .tp-bf-treffer__item:focus-visible,
+html:not(#tp-e) .tp-bf-uebernahme,
+html:not(#tp-e) .tp-bf__band,
+html:not(#tp-e) .tp-bf__muster span,
+html:not(#tp-e) .tp-bf__ok,
+html:not(#tp-e) .tp-bf__schritte li,
+html:not(#tp-e) .tp-bk-button,
+html:not(#tp-e) .tp-bk-guide__card,
+html:not(#tp-e) .tp-bk-guide__contact,
+html:not(#tp-e) .tp-bk-hero__visual,
+html:not(#tp-e) .tp-bp__chip,
+html:not(#tp-e) .tp-br-karte,
+html:not(#tp-e) .tp-br-karte__badge,
+html:not(#tp-e) .tp-br__chip label,
+html:not(#tp-e) .tp-br__fehler,
+html:not(#tp-e) .tp-br__input,
+html:not(#tp-e) .tp-br__noscript,
+html:not(#tp-e) .tp-bw-gesucht__link,
+html:not(#tp-e) .tp-bw-suche__treffer,
+html:not(#tp-e) .tp-card-aktion__badge,
+html:not(#tp-e) .tp-card-color-thumbs__item,
+html:not(#tp-e) .tp-card-color-thumbs__more,
+html:not(#tp-e) .tp-card-sp__art,
+html:not(#tp-e) .tp-cart-lph__badge,
+html:not(#tp-e) .tp-ek__ansicht,
+html:not(#tp-e) .tp-ek__ansicht button,
+html:not(#tp-e) .tp-ek__fakten span,
+html:not(#tp-e) .tp-ek__groesse,
+html:not(#tp-e) .tp-ek__kante-foto,
+html:not(#tp-e) .tp-ek__radius-wahl span,
+html:not(#tp-e) .tp-ek__raeume button,
+html:not(#tp-e) .tp-ek__tipp-marke,
+html:not(#tp-e) .tp-ew__chip,
+html:not(#tp-e) .tp-fa__ausloeser,
+html:not(#tp-e) .tp-fa__bild,
+html:not(#tp-e) .tp-fa__option,
+html:not(#tp-e) .tp-fa__sheet,
+html:not(#tp-e) .tp-fa__suche,
+html:not(#tp-e) .tp-farbseite__bild,
+html:not(#tp-e) .tp-farbseite__farbliste a,
+html:not(#tp-e) .tp-fh__media,
+html:not(#tp-e) .tp-flor-navigation__link,
+html:not(#tp-e) .tp-footer-links a.tp-footer-links__widerruf,
+html:not(#tp-e) .tp-fu__bild,
+html:not(#tp-e) .tp-groessenhilfe > summary:focus-visible,
+html:not(#tp-e) .tp-groessenhilfe__beispiel svg,
+html:not(#tp-e) .tp-hero__cap,
+html:not(#tp-e) .tp-hero__media,
+html:not(#tp-e) .tp-hero__rating,
+html:not(#tp-e) .tp-kat__card,
+html:not(#tp-e) .tp-kat__n,
+html:not(#tp-e) .tp-kl__chip,
+html:not(#tp-e) .tp-kon__card,
+html:not(#tp-e) .tp-kon__err,
+html:not(#tp-e) .tp-kon__fh-media,
+html:not(#tp-e) .tp-kon__ico,
+html:not(#tp-e) .tp-kon__ok,
+html:not(#tp-e) .tp-kon__rechts,
+html:not(#tp-e) .tp-lb__thumb,
+html:not(#tp-e) .tp-ldn__gruppe,
+html:not(#tp-e) .tp-ldn__laden-marke,
+html:not(#tp-e) .tp-ldn__marken li,
+html:not(#tp-e) .tp-le__chip,
+html:not(#tp-e) .tp-leisten-kurzinfo li,
+html:not(#tp-e) .tp-lex-nav__link,
+html:not(#tp-e) .tp-lfw--dd.tp-lfw--offen .tp-lfw__grid,
+html:not(#tp-e) .tp-lfw__bild,
+html:not(#tp-e) .tp-lfw__dd,
+html:not(#tp-e) .tp-lfw__dd-bild,
+html:not(#tp-e) .tp-lfw__mehr,
+html:not(#tp-e) .tp-lfw__tile,
+html:not(#tp-e) .tp-lnav__all--media,
+html:not(#tp-e) .tp-lph__badge,
+html:not(#tp-e) .tp-lv__leer,
+html:not(#tp-e) .tp-maler__karte,
+html:not(#tp-e) .tp-mba__ok,
+html:not(#tp-e) .tp-mdd__knopf,
+html:not(#tp-e) .tp-mu__weg,
+html:not(#tp-e) .tp-nav-chip,
+html:not(#tp-e) .tp-nf-stufe,
+html:not(#tp-e) .tp-nf-stufe__badge,
+html:not(#tp-e) .tp-nk__inner,
+html:not(#tp-e) .tp-nmh__bild,
+html:not(#tp-e) .tp-pk--kompakt .tp-pk__kachel,
+html:not(#tp-e) .tp-pk__kachel,
+html:not(#tp-e) .tp-pmix__ok,
+html:not(#tp-e) .tp-proj__item,
+html:not(#tp-e) .tp-ra-calc-formula,
+html:not(#tp-e) .tp-ra-calc-total,
+html:not(#tp-e) .tp-raum__dialog,
+html:not(#tp-e) .tp-raum__raum,
+html:not(#tp-e) .tp-raum__steuerung button,
+html:not(#tp-e) .tp-rein__card,
+html:not(#tp-e) .tp-rein__img,
+html:not(#tp-e) .tp-rg-bereich__marke,
+html:not(#tp-e) .tp-rg-themen__liste a,
+html:not(#tp-e) .tp-rm__charge,
+html:not(#tp-e) .tp-rm__entwurf,
+html:not(#tp-e) .tp-rwc- .tp-rwc-laufrichtung,
+html:not(#tp-e) .tp-sample__card,
+html:not(#tp-e) .tp-sample__card img,
+html:not(#tp-e) .tp-sample__empty,
+html:not(#tp-e) .tp-sample__empty-links a,
+html:not(#tp-e) .tp-sample__error,
+html:not(#tp-e) .tp-sample__keine,
+html:not(#tp-e) .tp-sample__loading,
+html:not(#tp-e) .tp-sample__product img,
+html:not(#tp-e) .tp-sample__produkt a,
+html:not(#tp-e) .tp-sample__produkt-bild,
+html:not(#tp-e) .tp-se__chip,
+html:not(#tp-e) .tp-se__cta,
+html:not(#tp-e) .tp-se__inner,
+html:not(#tp-e) .tp-se__links a,
+html:not(#tp-e) .tp-sg__schritt,
+html:not(#tp-e) .tp-sp__chip,
+html:not(#tp-e) .tp-sp__masse,
+html:not(#tp-e) .tp-st__card,
+html:not(#tp-e) .tp-st__material,
+html:not(#tp-e) .tp-suche-leer__liste a,
+html:not(#tp-e) .tp-tabs__tab,
+html:not(#tp-e) .tp-tbk,
+html:not(#tp-e) .tp-tbk__button,
+html:not(#tp-e) .tp-tep .tp-tep-rechner__feld input,
+html:not(#tp-e) .tp-tep .tp-tep-rechner__loeschen,
+html:not(#tp-e) .tp-tep-btn,
+html:not(#tp-e) .tp-tep-hero__card,
+html:not(#tp-e) .tp-tep-hero__media,
+html:not(#tp-e) .tp-tep-rechner__bild,
+html:not(#tp-e) .tp-tep-wege__link,
+html:not(#tp-e) .tp-teppich-aeb__item-,
+html:not(#tp-e) .tp-teppich-pd__table-,
+html:not(#tp-e) .tp-treppen-ausf__belaege li,
+html:not(#tp-e) .tp-treppen-ausf__bild img,
+html:not(#tp-e) .tp-treppen-ausf__button,
+html:not(#tp-e) .tp-treppen-ausf__karte,
+html:not(#tp-e) .tp-tts__bild,
+html:not(#tp-e) .tp-tts__gross,
+html:not(#tp-e) .tp-uk__list,
+html:not(#tp-e) .tp-uvp__abstand,
+html:not(#tp-e) .tp-vg__buehne,
+html:not(#tp-e) .tp-vg__check,
+html:not(#tp-e) .tp-vg__karte-adresse,
+html:not(#tp-e) .tp-vg__marker-name,
+html:not(#tp-e) .tp-vl__cta,
+html:not(#tp-e) .tp-vn__marke,
+html:not(#tp-e) .tp-vs-knopf,
+html:not(#tp-e) .tp-vs-stufe,
+html:not(#tp-e) .tp-vs-stufe__abzeichen,
+html:not(#tp-e) .tp-vs-stufe__gratis,
+html:not(#tp-e) .tp-vs-tabelle td,
+html:not(#tp-e) .tp-vs-tabelle td.tp-vs-tabelle__plus,
+html:not(#tp-e) .tp-vs-tabelle thead .tp-vs-tabelle__plus,
+html:not(#tp-e) .tp-vs-tabelle tr,
+html:not(#tp-e) .tp-vs-tabelle__beispiel,
+html:not(#tp-e) .tp-vs-zusatz,
+html:not(#tp-e) .tp-vs__angebot,
+html:not(#tp-e) .tp-vs__angebot-zusatz,
+html:not(#tp-e) .tp-vs__hero-bild,
+html:not(#tp-e) .tp-vs__info,
+html:not(#tp-e) .tp-vs__schritte li,
+html:not(#tp-e) .tp-vs__wissen,
+html:not(#tp-e) .tp-vs__zusatz-marke,
+html:not(#tp-e) .tp-vsh__kopf:focus-visible,
+html:not(#tp-e) .tp-vsh__stufen > div,
+html:not(#tp-e) .tp-vsk__kasten,
+html:not(#tp-e) .tp-vsk__ref-bild,
+html:not(#tp-e) .tp-vsk__weg,
+html:not(#tp-e) .tp-wh__card,
+html:not(#tp-e) .tp-wh__wert,
+html:not(#tp-e) .tp-wr__feld input,
+html:not(#tp-e) .tp-wr__zusammenfassung,
+html:not(#tp-e) .tp-ze__bild,
+html:not(#tp-e) .tp-zm__input,
+html:not(#tp-e) .tp-zubehoer-produkte__mehr-knopf,
+html:not(#tp-e) .tp-zubehoer-produkte__more,
+html:not(#tp-e) .tp-zw__box {
+  border-radius: var(--tp-r-karte, 2px);
+}
+
+/* 4. Versalien-Labels werden normale Schrift, ohne Buchstabenabstand */
+html:not(#tp-e) .menu-drawer .tp-dn__label,
+html:not(#tp-e) .tp-bf__kicker,
+html:not(#tp-e) .tp-bk-eyebrow,
+html:not(#tp-e) .tp-bp__ursachen-label,
+html:not(#tp-e) .tp-br-karte__badge,
+html:not(#tp-e) .tp-br__label,
+html:not(#tp-e) .tp-bw-suche__art,
+html:not(#tp-e) .tp-category-copy__label,
+html:not(#tp-e) .tp-ek__mass-label,
+html:not(#tp-e) .tp-ek__summe span,
+html:not(#tp-e) .tp-ew__titel,
+html:not(#tp-e) .tp-farbanzeige__label,
+html:not(#tp-e) .tp-lb__tipp-label,
+html:not(#tp-e) .tp-ldn__besuch-punkt b,
+html:not(#tp-e) .tp-le__label,
+html:not(#tp-e) .tp-lex-nav__gruppe,
+html:not(#tp-e) .tp-lhero__eyebrow,
+html:not(#tp-e) .tp-muster__eyebrow,
+html:not(#tp-e) .tp-nav-group,
+html:not(#tp-e) .tp-nf-stufe__stufe,
+html:not(#tp-e) .tp-nk__eyebrow,
+html:not(#tp-e) .tp-nv__eyebrow,
+html:not(#tp-e) .tp-ra-calc-total-label,
+html:not(#tp-e) .tp-rg-bereich__marke,
+html:not(#tp-e) .tp-rg-fakten__punkt dt,
+html:not(#tp-e) .tp-rg-karte__art,
+html:not(#tp-e) .tp-rg-kopf__art,
+html:not(#tp-e) .tp-rg-kurz__label,
+html:not(#tp-e) .tp-rg-toc__titel,
+html:not(#tp-e) .tp-rm__titel,
+html:not(#tp-e) .tp-s-eyebrow,
+html:not(#tp-e) .tp-se__h,
+html:not(#tp-e) .tp-seo__h4,
+html:not(#tp-e) .tp-shipping-delivery__eyebrow,
+html:not(#tp-e) .tp-step-heading__label,
+html:not(#tp-e) .tp-tep-kicker,
+html:not(#tp-e) .tp-teppich-aeb__label-,
+html:not(#tp-e) .tp-teppich-pd__key-,
+html:not(#tp-e) .tp-vg__eyebrow,
+html:not(#tp-e) .tp-vn__marke,
+html:not(#tp-e) .tp-vs-tabelle thead th,
+html:not(#tp-e) .tp-vs-zusatz,
+html:not(#tp-e) .tp-vs__eyebrow,
+html:not(#tp-e) .tp-vs__marke,
+html:not(#tp-e) .tp-vs__zusatz-marke,
+html:not(#tp-e) .tp-vsk__eyebrow,
+html:not(#tp-e) .tp-ze__gruppe-titel,
+html:not(#tp-e) .tp-zh__eyebrow,
+html:not(#tp-e) .tp-zw__eyebrow {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* 5. Dekorative Schatten weg (Zustandsanzeigen, Fokus, Dialoge bleiben unberuehrt) */
+html:not(#tp-e) .ai-carpet-preview__carpet-,
+html:not(#tp-e) .tp-bf__muster span,
+html:not(#tp-e) .tp-bk-hero__detail,
+html:not(#tp-e) .tp-card-color-thumbs__item--farbe,
+html:not(#tp-e) .tp-farbanzeige__swatch,
+html:not(#tp-e) .tp-fh__media,
+html:not(#tp-e) .tp-hero__media,
+html:not(#tp-e) .tp-lhero__tile,
+html:not(#tp-e) .tp-merken,
+html:not(#tp-e) .tp-merken--text,
+html:not(#tp-e) .tp-ra-piece,
+html:not(#tp-e) .tp-sample__card-plakette,
+html:not(#tp-e) .tp-st__card--active,
+html:not(#tp-e) .tp-tep-hero__card,
+html:not(#tp-e) .tp-tep-hero__media,
+html:not(#tp-e) .tp-tep-rechner,
+html:not(#tp-e) .tp-tep-wege__link,
+html:not(#tp-e) .tp-teppich-pd__table-,
+html:not(#tp-e) .tp-tts__bild,
+html:not(#tp-e) .tp-vs-stufe--plus,
+html:not(#tp-e) .tp-ze__bild,
+html:not(#tp-e) .tp-zh__tile,
+html:not(#tp-e) .tp-zubehoer-produkte .product-card__content,
+html:not(#tp-e) html:not(#tp-e) .ai-carpet-preview__carpet-,
+html:not(#tp-e) html:not(#tp-e) .tp-bf__muster span,
+html:not(#tp-e) html:not(#tp-e) .tp-bk-hero__detail,
+html:not(#tp-e) html:not(#tp-e) .tp-card-color-thumbs__item--farbe,
+html:not(#tp-e) html:not(#tp-e) .tp-farbanzeige__swatch,
+html:not(#tp-e) html:not(#tp-e) .tp-fh__media,
+html:not(#tp-e) html:not(#tp-e) .tp-hero__media,
+html:not(#tp-e) html:not(#tp-e) .tp-lhero__tile,
+html:not(#tp-e) html:not(#tp-e) .tp-merken,
+html:not(#tp-e) html:not(#tp-e) .tp-merken--text,
+html:not(#tp-e) html:not(#tp-e) .tp-ra-piece,
+html:not(#tp-e) html:not(#tp-e) .tp-sample__card-plakette,
+html:not(#tp-e) html:not(#tp-e) .tp-st__card--active,
+html:not(#tp-e) html:not(#tp-e) .tp-tep-hero__card,
+html:not(#tp-e) html:not(#tp-e) .tp-tep-hero__media,
+html:not(#tp-e) html:not(#tp-e) .tp-tep-rechner,
+html:not(#tp-e) html:not(#tp-e) .tp-tep-wege__link,
+html:not(#tp-e) html:not(#tp-e) .tp-teppich-pd__table-,
+html:not(#tp-e) html:not(#tp-e) .tp-tts__bild,
+html:not(#tp-e) html:not(#tp-e) .tp-vs-stufe--plus,
+html:not(#tp-e) html:not(#tp-e) .tp-ze__bild,
+html:not(#tp-e) html:not(#tp-e) .tp-zh__tile,
+html:not(#tp-e) html:not(#tp-e) .tp-zubehoer-produkte .product-card__content {
+  box-shadow: none;
+}
+
+/* 6. Kopfsuche: eckiges Feld, kein Doppelschatten, eckiger Suchknopf */
+html:not(#tp-e) .tp-hs__form { border-radius: var(--tp-r-karte, 2px); box-shadow: none; }
+html:not(#tp-e) .tp-hs__leiste--offen .tp-hs__form { box-shadow: none; }
+html:not(#tp-e) .tp-hs__btn { border-radius: var(--tp-r-karte, 2px); }
+html:not(#tp-e) .tp-hs__dd-knopf { border-radius: var(--tp-r-karte, 2px); }
+html:not(#tp-e) .tp-hs__chips { border-radius: var(--tp-r-karte, 2px); box-shadow: 0 0 0 1px var(--tp-linie-2, #d5cec4); }
+html:not(#tp-e) .tp-hs__chip { border-radius: var(--tp-r-karte, 2px); background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 7. Unterkategorien-Leiste: Textlinks mit Unterstrich statt Pillen, aktiv = fett + Linie */
+html:not(#tp-e) .tp-uk__knopf { border-radius: var(--tp-r-karte, 2px); }
+html:not(#tp-e) .tp-uk__list { border-radius: var(--tp-r-karte, 2px); box-shadow: 0 0 0 1px var(--tp-linie-2, #d5cec4); border: 0; gap: 0 20px; }
+html:not(#tp-e) .tp-uk__pill { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 0 2px; }
+html:not(#tp-e) .tp-uk__pill:hover { border-color: transparent; border-bottom-color: var(--tp-ink, #1d1a17); }
+html:not(#tp-e) .tp-uk__pill--aktiv { background: transparent; color: var(--tp-ink, #1d1a17); border-color: transparent; border-bottom-color: var(--tp-ink, #1d1a17); font-weight: 600; }
+html:not(#tp-e) .tp-uk--bildkarten.tp-uk--schmal .tp-uk__pill, html:not(#tp-e) .tp-uk--bildkarten.tp-uk--schmal .tp-uk__media { border-radius: var(--tp-r-karte, 2px); }
+@media (max-width: 749px) {
+  html:not(#tp-e) .tp-uk__pill { border-bottom-color: var(--tp-linie, #e6e0d8); }
+}
+
+/* 8. Verlaeufe in Rabatt-/Aktionsplaketten und Knoepfen: einfarbig */
+html:not(#tp-e) :is(.tp-card-aktion__badge, .tp-rabatt-badge, .tp-lph__badge, .tp-cart-lph__badge) { background-image: none; }
+
+/* 9. Reste, die der Selektor-Lauf nicht erfasst (Plaketten aus Snippets, Navigationschips) */
+html:not(#tp-e) :is(.tp-rabatt-badge, .tp-nav-chip, .tp-nav-link, .tp-footer-links__widerruf, .tp-hero__rating, .tp-kat__n) { border-radius: var(--tp-r-karte, 2px); }
+
+/* ===== Stufe 2: sichtbar ruhiger (Weissraum, Typo, flache Flaechen) ===== */
+
+/* 10. Weissraum: grosse Marken lassen den Bildern Platz */
+@media (min-width: 1024px) {
+  :root { --tp-sec: 96px; --tp-sec-kompakt: 48px; --tp-fs-xl: 34px; --tp-fs-2xl: 52px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  :root { --tp-sec: 64px; --tp-fs-2xl: 44px; }
+}
+
+/* 11. Ueberschriften: leichter und etwas enger, wie bei Premium-Marken */
+html:not(#tp-e) :is(h1, h2) { font-weight: 500; letter-spacing: -0.01em; line-height: 1.15; }
+html:not(#tp-e) :is(h3, h4) { font-weight: 500; }
+
+/* 12. Flaechen: keine Sandkaesten mehr, Trennung nur durch eine feine Linie */
+html:not(#tp-e) .tp-s-sec--band { background: transparent; border-block: 1px solid var(--tp-linie, #e6e0d8); }
+html:not(#tp-e) .tp-bf__band { background: transparent; border: 0; border-block: 1px solid var(--tp-linie, #e6e0d8); }
+html:not(#tp-e) .tp-hero--kompakt { background: transparent; }
+
+/* 13. Produktkarten flach: kein Rahmen, das Foto traegt die Karte */
+html:not(#tp-e) .product-card__content { border: 0; background: transparent; box-shadow: none; }
+
+/* 14. Navigations-Chips im Menue: Textlinks statt Kaesten */
+html:not(#tp-e) .tp-nav-chip { border-color: transparent; background: transparent; }
+html:not(#tp-e) .tp-nav-chip:hover { text-decoration: underline; text-underline-offset: 3px; }
