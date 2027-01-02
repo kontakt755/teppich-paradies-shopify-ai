@@ -6,8 +6,7 @@
  * Gezaehlt wird nur, was ueber den Shop kam (sourceName "web"): eine von Hand angelegte Bestellung sagt nichts
  * ueber den Kaufweg. Stornierte und Testbestellungen zaehlen nicht.
  *
- * Grenze 36 Stunden: an den echten Luecken vom 28.09.2026 bis 02.01.2027 gemessen kam das fuenfmal vor,
- * davon viermal bis Mitte Oktober und seither einmal.
+ * Grenze 36 Stunden: an den echten Abstaenden seit Ende September 2026 geprueft, damit Fehlalarme selten bleiben.
  *
  * Je Luecke genau eine Meldung, nur in der Arbeitszeit (nachts sieht niemand die Mac-Mitteilung). Ist der
  * Bestellabruf gescheitert oder alt, gibt es keine Warnung: das ist eine Stoerung, die der Datenstand selbst meldet.
