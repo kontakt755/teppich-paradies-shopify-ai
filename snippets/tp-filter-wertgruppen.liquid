@@ -6,6 +6,7 @@
   eine Rolle zu, ohne Daten zu aendern:
   - Ein Rohwert, der in den Bereich einer Gruppe faellt, wird in diese Gruppe
     aufgenommen (gleiches Label-Muster wie in Search & Discovery).
+    Ein "ca." davor zaehlt nicht: "ca. 5 mm" gehoert zu "Ueber 3 bis 6 mm".
   - Gleiche Zahlen in verschiedener Schreibweise werden ein Eintrag; sichtbar
     bleibt die laengere Schreibweise ("0,40 mm").
   Beim Ankreuzen setzt assets/facets.js alle Werte des Eintrags gemeinsam als
@@ -62,7 +63,7 @@
     # 1. Je Wert: Art (g = Gruppe, w = Zahlwert, x = sonstiges) und Bereich
     assign tp_wg_info = ''
     for tp_wg_v in filter.values
-      assign tp_wg_l = tp_wg_v.label | replace: 'Über', 'ueber' | replace: 'über', 'ueber' | replace: 'ÜBER', 'ueber' | downcase | replace: ',', '.' | replace: 'mm', ' ' | strip
+      assign tp_wg_l = tp_wg_v.label | replace: 'Über', 'ueber' | replace: 'über', 'ueber' | replace: 'ÜBER', 'ueber' | downcase | remove: 'ca.' | replace: ',', '.' | replace: 'mm', ' ' | strip
       assign tp_wg_teile = tp_wg_l | split: ' '
       assign tp_wg_worte = ''
       assign tp_wg_zahlen = ''
