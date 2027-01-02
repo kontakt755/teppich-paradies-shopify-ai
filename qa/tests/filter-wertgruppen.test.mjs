@@ -90,6 +90,23 @@ test('Gesamtstaerke Vinyl: Rohwerte in Bereiche, ohne passende Gruppe bleiben si
   assert.equal(await tokens(kautschuk), 'N;N;N;');
 });
 
+test('Gesamtstaerke Massteppiche: "ca. 5 mm" landet im Bereich statt daneben', async () => {
+  const filter = {
+    param_name: 'filter.p.m.custom.gesamtstarke',
+    values: [
+      wert('ca. 5 mm'),
+      wert('ca. 6 mm'),
+      wert('ca. 9 mm'),
+      wert('ca. 30 mm'),
+      wert('Über 3 bis 6 mm', G + 'b'),
+      wert('Über 6 bis 9 mm', G + 'c'),
+      wert('Über 12 mm', G + 'd'),
+    ],
+  };
+  const t = (await tokens(filter)).split(';').filter(Boolean);
+  assert.deepEqual(t, ['X4', 'X4', 'X5', 'X6', 'R01~ca. 5 mm|ca. 6 mm', 'R01~ca. 9 mm', 'R01~ca. 30 mm']);
+});
+
 test('Andere Filter bleiben unberuehrt', async () => {
   const filter = { param_name: 'filter.v.m.custom.rollenbreite', values: [wert('4.0'), wert('4.00')] };
   assert.equal(await tokens(filter), '');
