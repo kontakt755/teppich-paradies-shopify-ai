@@ -369,8 +369,11 @@
     };
   }
 
-  // Raumliste -> Summe m² (auf 0,01 gerundet). Leere Zeilen zaehlen nicht,
-  // eine fehlerhafte Zeile macht die Summe ungueltig.
+  // Raumliste -> Summe m², auf 0,01 aufgerundet: kaufmaennisch gerundet
+  // fehlte am Rand ein Gebinde (1,67 x 5,99 m = 10,0033 m² bei 10 m² je
+  // Gebinde, Issue 3571). summe ist eine ganze Zahl cm², die Teilung braucht
+  // deshalb keine Toleranz. Leere Zeilen zaehlen nicht, eine fehlerhafte
+  // Zeile macht die Summe ungueltig.
   function summeRaeume(zeilen) {
     var summe = 0;
     var gueltig = 0;
@@ -383,7 +386,7 @@
       summe += b.cm * l.cm;
       gueltig++;
     });
-    return { m2: Math.round(summe / 100) / 100, raeume: gueltig, fehler: fehler };
+    return { m2: Math.ceil(summe / 100) / 100, raeume: gueltig, fehler: fehler };
   }
 
   // Nummern der Zeilen (1, 2, ...), in denen weder Breite noch Laenge steht.

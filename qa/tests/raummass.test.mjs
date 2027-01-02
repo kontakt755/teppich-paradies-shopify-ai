@@ -80,6 +80,13 @@ test('Beide Seiten breiter als jede Rolle -> Naht', () => {
 test('Raumliste: Summe, leere Zeilen, Fehler', () => {
   assert.deepEqual(RM.summeRaeume([{ breite: '350', laenge: '420' }, { breite: '2,5 m', laenge: '3 m' }]), { m2: 22.2, raeume: 2, fehler: false });
   assert.equal(RM.summeRaeume([{ breite: '', laenge: '' }]).raeume, 0);
+  // Issue 3571: aufrunden, sonst fehlt am Rand ein Gebinde (10,0033 m² bei 10 m² je Gebinde).
+  assert.equal(RM.summeRaeume([{ breite: '167', laenge: '599' }]).m2, 10.01);
+  assert.equal(RM.summeRaeume([{ breite: '167', laenge: '599' }, { breite: '1 m', laenge: '1 m' }]).m2, 11.01);
+  // Glatte Flaechen bleiben glatt, auch wo Gleitkomma knapp daneben laege (4,86 m²).
+  for (const [b, l, qm] of [['400', '250', 10], ['243', '200', 4.86], ['350', '420', 14.7], ['50', '50', 0.25]]) {
+    assert.equal(RM.summeRaeume([{ breite: b, laenge: l }]).m2, qm);
+  }
   assert.equal(RM.summeRaeume([{ breite: '350', laenge: '' }]).fehler, true);
 });
 
