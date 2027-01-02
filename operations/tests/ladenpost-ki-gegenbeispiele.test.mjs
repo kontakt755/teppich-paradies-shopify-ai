@@ -8,17 +8,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { GEGENBEISPIELE, HEUTE_G, KUNDE_G, WISSEN_G } from './fixtures/ladenpost-ki-gegenbeispiele.mjs';
 import { testPrivat } from '../lib/ladenpost-ki-bewertung.mjs';
+import { shopstand2026 } from './_shopstand-2026.mjs';
 import { erzeugeVorschlag, VorschlagGesperrt } from '../lib/ladenpost-ki.mjs';
 import { absichern, richtung } from '../lib/ladenpost-ki-schutz.mjs';
 import { alleLieferantenNamen, faktenFuer, lieferantenNamen } from '../lib/ladenpost-ki-fakten.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const privat = testPrivat(WISSEN_G);
+const wurzel = shopstand2026();
 const MAIL = { betreff: 'Frage', neu: 'Guten Tag, eine Frage zu meinem Teppich.', alt: '', am: '2026-12-22T08:00:00Z' };
 const vorschlag = (satz, { kurz = 'Kurz', mail = MAIL, kunde = KUNDE_G, ...weiter } = {}) => {
   let prompt = '';
   const claude = async p => { prompt = p; return JSON.stringify({ result: JSON.stringify({ kurz, entwurf: `Guten Tag,\n\n${satz}` }) }); };
-  return erzeugeVorschlag({ mail, kunde, heute: HEUTE_G, privat, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
+  return erzeugeVorschlag({ mail, kunde, heute: HEUTE_G, privat, wurzel, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
     .then(r => ({ ...r, prompt }));
 };
 
