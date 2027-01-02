@@ -178,3 +178,10 @@ test('fehlender oder unlesbarer Bestand wird nicht als vollstaendige leere Pruef
   assert.throws(() => musterEtikettenStatus(null), /Lexikonbestand/);
   assert.throws(() => musterEtikettenStatus({ produkte: {} }), /Lexikonbestand/);
 });
+
+test('QR-Adresse mit Farbe gilt als dieselbe veroeffentlichte Produktseite', () => {
+  const p = produkt('test-bunt', { varianten: ['Sand', 'Grau'].map((farbe, i) => ({ id: `gid://shopify/ProductVariant/${i + 1}`, titel: farbe, farbe, sku: `TEST-${i}` })) });
+  const s = status([p]);
+  assert.equal(etikettenAusLexikon(p, je([p]))[1].etikett.url, `${url('test-bunt')}?variant=2`);
+  assert.equal(s.zaehler.bereit, 2);
+});

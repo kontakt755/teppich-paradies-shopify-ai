@@ -2,7 +2,7 @@
  * Eigene Aufkleber mit freiem Text (Wunsch Mitarbeiter 02.11.), z. B. Wegweiser fuers Lager. Rein rechnend.
  * Sie haengen an keinem Produkt und keiner Bestellung: es wird nichts gespeichert und nichts als gedruckt vermerkt.
  */
-import { ABSENDER, ETIKETT, MIN_SCHRIFT, layoutProbleme, qrRaster, tinte } from './muster-etiketten.mjs';
+import { ABSENDER, ETIKETT, MIN_SCHRIFT, layoutProbleme, mitLesbaremQr, qrRaster, tinte } from './muster-etiketten.mjs';
 import { DRUCK_LIMIT } from './druckliste.mjs';
 
 /** Mehr Text passt auch auf 50 x 100 nicht lesbar; die Grenze haelt die Vorschau beim Tippen schnell. */
@@ -124,6 +124,10 @@ export function produktEntwurf(e) {
  * zeichne() im Druckdialog dreht das Bild um 90 Grad im Uhrzeigersinn auf die Rolle.
  */
 export function freiLayout(e, mass, format, einstellungen) {
+  return mitLesbaremQr(e, x => freiLayoutFuerUrl(x, mass, format, einstellungen));
+}
+
+function freiLayoutFuerUrl(e, mass, format, einstellungen) {
   const { schrift, fett, ausrichtung, quer } = freiStil(einstellungen);
   const flaeche = quer ? { ...format, breite: format.hoehe, hoehe: format.breite } : format;
   const { breite, hoehe, rand } = flaeche;
