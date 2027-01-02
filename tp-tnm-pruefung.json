@@ -1,7 +1,7 @@
 {
   "format": "tp-tnm-endpreis-v1",
   "ok": true,
-  "erstellt": "2027-01-01T13:02:42.419Z",
+  "erstellt": "2027-01-02T11:43:09.913Z",
   "theme": "live",
   "produkte": 542,
   "varianten": 5016,
@@ -405,7 +405,7 @@
     },
     {
       "id": "gid://shopify/Product/16074958733646",
-      "updatedAt": "2027-01-01T09:12:00Z",
+      "updatedAt": "2027-01-01T21:12:10Z",
       "variantIds": [
         "60835848290638",
         "60835848323406",
@@ -1899,7 +1899,7 @@
     },
     {
       "id": "gid://shopify/Product/16136014102862",
-      "updatedAt": "2027-01-01T09:09:13Z",
+      "updatedAt": "2027-01-01T21:09:41Z",
       "variantIds": [
         "61154728968526",
         "61154729001294",
@@ -2759,7 +2759,7 @@
     },
     {
       "id": "gid://shopify/Product/16136024129870",
-      "updatedAt": "2027-01-01T09:09:15Z",
+      "updatedAt": "2027-01-01T21:09:41Z",
       "variantIds": [
         "61154775531854",
         "61154775564622",
@@ -2780,7 +2780,7 @@
     },
     {
       "id": "gid://shopify/Product/16136024293710",
-      "updatedAt": "2027-01-01T09:09:16Z",
+      "updatedAt": "2027-01-01T21:09:23Z",
       "variantIds": [
         "61154777137486",
         "61154777170254",
@@ -2816,7 +2816,7 @@
     },
     {
       "id": "gid://shopify/Product/16136024490318",
-      "updatedAt": "2027-01-01T09:09:18Z",
+      "updatedAt": "2027-01-01T21:09:22Z",
       "variantIds": [
         "61154779201870",
         "61154779234638",
@@ -2879,7 +2879,7 @@
     },
     {
       "id": "gid://shopify/Product/16136024949070",
-      "updatedAt": "2027-01-01T09:09:19Z",
+      "updatedAt": "2027-01-01T21:09:26Z",
       "variantIds": [
         "61154781921614",
         "61154781954382",
@@ -2916,7 +2916,7 @@
     },
     {
       "id": "gid://shopify/Product/16136025243982",
-      "updatedAt": "2027-01-01T09:09:20Z",
+      "updatedAt": "2027-01-01T21:09:28Z",
       "variantIds": [
         "61154783592782",
         "61154783625550",
@@ -2935,7 +2935,7 @@
     },
     {
       "id": "gid://shopify/Product/16136025375054",
-      "updatedAt": "2027-01-01T09:09:21Z",
+      "updatedAt": "2027-01-01T21:09:26Z",
       "variantIds": [
         "61154784379214",
         "61154784411982",
@@ -2956,7 +2956,7 @@
     },
     {
       "id": "gid://shopify/Product/16136025538894",
-      "updatedAt": "2027-01-01T09:09:23Z",
+      "updatedAt": "2027-01-01T21:09:29Z",
       "variantIds": [
         "61154785493326",
         "61154785526094",
@@ -2981,7 +2981,7 @@
     },
     {
       "id": "gid://shopify/Product/16136025735502",
-      "updatedAt": "2027-01-01T09:09:24Z",
+      "updatedAt": "2027-01-01T21:09:29Z",
       "variantIds": [
         "61154786804046",
         "61154786836814",
@@ -3000,7 +3000,7 @@
     },
     {
       "id": "gid://shopify/Product/16136026161486",
-      "updatedAt": "2027-01-01T09:09:25Z",
+      "updatedAt": "2027-01-01T21:09:32Z",
       "variantIds": [
         "61154788933966",
         "61154788966734",
@@ -3026,7 +3026,7 @@
     },
     {
       "id": "gid://shopify/Product/16136026325326",
-      "updatedAt": "2027-01-01T09:09:26Z",
+      "updatedAt": "2027-01-01T21:09:41Z",
       "variantIds": [
         "61154791588174",
         "61154791620942",
@@ -3050,7 +3050,7 @@
     },
     {
       "id": "gid://shopify/Product/16136026521934",
-      "updatedAt": "2027-01-01T09:09:28Z",
+      "updatedAt": "2027-01-01T21:09:41Z",
       "variantIds": [
         "61154792866126",
         "61154792898894",
@@ -3128,7 +3128,7 @@
     },
     {
       "id": "gid://shopify/Product/16136026915150",
-      "updatedAt": "2027-01-01T09:09:29Z",
+      "updatedAt": "2027-01-01T21:09:34Z",
       "variantIds": [
         "61154796437838",
         "61154796470606",
@@ -3148,7 +3148,7 @@
     },
     {
       "id": "gid://shopify/Product/16136027111758",
-      "updatedAt": "2027-01-01T09:09:30Z",
+      "updatedAt": "2027-01-01T21:09:34Z",
       "variantIds": [
         "61154797551950",
         "61154797584718",
@@ -3180,7 +3180,7 @@
     },
     {
       "id": "gid://shopify/Product/16136027439438",
-      "updatedAt": "2027-01-01T09:09:31Z",
+      "updatedAt": "2027-01-01T21:09:36Z",
       "variantIds": [
         "61154799059278",
         "61154799092046",
@@ -3220,7 +3220,7 @@
     },
     {
       "id": "gid://shopify/Product/16136027767118",
-      "updatedAt": "2027-01-01T09:09:33Z",
+      "updatedAt": "2027-01-01T21:09:36Z",
       "variantIds": [
         "61154800730446",
         "61154800763214",
@@ -3241,7 +3241,7 @@
     },
     {
       "id": "gid://shopify/Product/16136027963726",
-      "updatedAt": "2027-01-01T09:09:34Z",
+      "updatedAt": "2027-01-01T21:09:42Z",
       "variantIds": [
         "61154801877326",
         "61154801910094",
@@ -3299,7 +3299,7 @@
     },
     {
       "id": "gid://shopify/Product/16136028913998",
-      "updatedAt": "2027-01-01T09:09:35Z",
+      "updatedAt": "2027-01-01T21:09:41Z",
       "variantIds": [
         "61154804924750",
         "61154804957518",
@@ -3320,7 +3320,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029012302",
-      "updatedAt": "2027-01-01T09:09:36Z",
+      "updatedAt": "2027-01-01T21:09:42Z",
       "variantIds": [
         "61154805842254",
         "61154805875022",
@@ -3336,7 +3336,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029208910",
-      "updatedAt": "2027-01-01T09:09:37Z",
+      "updatedAt": "2027-01-01T21:09:43Z",
       "variantIds": [
         "61154806301006",
         "61154806333774",
@@ -3345,7 +3345,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029241678",
-      "updatedAt": "2027-01-01T09:09:39Z",
+      "updatedAt": "2027-01-01T21:09:44Z",
       "variantIds": [
         "61154806432078",
         "61154806464846",
@@ -3363,7 +3363,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029372750",
-      "updatedAt": "2027-01-01T09:09:40Z",
+      "updatedAt": "2027-01-01T21:09:48Z",
       "variantIds": [
         "61154806989134",
         "61154807021902",
@@ -3378,7 +3378,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029438286",
-      "updatedAt": "2027-01-01T09:09:41Z",
+      "updatedAt": "2027-01-01T21:09:49Z",
       "variantIds": [
         "61154807316814",
         "61154807349582",
@@ -3388,7 +3388,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029569358",
-      "updatedAt": "2027-01-01T09:09:42Z",
+      "updatedAt": "2027-01-01T21:09:50Z",
       "variantIds": [
         "61154807578958",
         "61154807611726",
@@ -8286,7 +8286,7 @@
   ],
   "kanalFreigabe": false,
   "hinweis": "Das Manifest veroeffentlicht keine Produkte. Freigabe erst nach verarbeiteter Endpreisquelle.",
-  "katalogHash": "206fd5f06673b917ce4ab697666fa3f1fba51f3b6d51dfbb40b84bc7124e4e75",
+  "katalogHash": "519ee4bf368ac5b1e52e5b5fce857804e54b33a2b577c2178bda67771fd9ac32",
   "entnahmen": [],
   "vorherGoogle": 5016,
   "vorherMeta": 5016
