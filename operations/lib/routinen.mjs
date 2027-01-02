@@ -902,6 +902,8 @@ export const STATUS_DATEIEN = Object.freeze([
   // Social-Zentrale (Vorlagen und Einrichten unter social/): Huelle wie oben, Plist aus social/launchagents.
   { id: 'dienst-social-lauf', datei: 'dienste/social-lauf.json', titel: 'Social: Tageslauf (täglich)', label: 'net.teppich-paradies.social-lauf', fenster: null, stummNachMin: 3_000, erstNachLauf: true },
   { id: 'dienst-social-takt', datei: 'dienste/social-takt.json', titel: 'Social: Takt (alle 15 Minuten)', label: 'net.teppich-paradies.social-takt', fenster: null, stummNachMin: 60, erstNachLauf: true },
+  // Taeglich 3:15, liegt ausserhalb des Repositorys (eigener Label-Praefix); dessen Startskript ruft die Huelle auf (#3752).
+  { id: 'dienst-bildpruefung', datei: 'dienste/bildpruefung.json', titel: 'Bildprüfung im Shop (nachts)', label: 'de.teppichparadies.bildpruefung', fenster: null, stummNachMin: 3_000, erstNachLauf: true },
   // Dauerdienst ohne Takt: schreibt alle 10 Minuten ein Lebenszeichen (scripts/ki-bruecke.mjs).
   { id: 'ki-bruecke', datei: 'ki-bruecke/status.json', titel: 'KI-Brücke Codex → Claude', label: 'net.teppich-paradies.ki-bruecke', fenster: null, stummNachMin: 60, erstNachLauf: true },
 ]);

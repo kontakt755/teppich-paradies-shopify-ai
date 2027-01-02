@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   parseLaunchctl, taktAusPlist, statusJeLabel, baueDienste, leseDienste, datumImNamen, kopfAus, leseAufgaben,
-  sammleUebersicht, rendere, auffaellig, leseVorpruefungen, PREFIX,
+  sammleUebersicht, rendere, auffaellig, leseVorpruefungen, PREFIX, PREFIX_EXTERN,
 } from '../lib/automationen-uebersicht.mjs';
 import { main } from '../scripts/automationen-uebersicht.mjs';
 import { schreibStatus } from '../lib/routinen.mjs';
@@ -96,6 +96,17 @@ test('baueDienste: Exit, nicht geladen, gestoert, stumm, mehr als zwei Takte ohn
   assert.equal(z.ok.letzterErfolg, '2026-12-03 12:00');
   assert.equal(z.exit.letzterErfolg, null);
   assert.equal(z.exit.statusQuelle, false);
+});
+
+test('Dienste mit dem aelteren Praefix de.teppichparadies. erscheinen, ihr Ausfall ist auffaellig (#3752)', () => {
+  const dir = tmp();
+  const label = `${PREFIX_EXTERN}bildpruefung`;
+  fs.writeFileSync(path.join(dir, `${label}.plist`), '');
+  const r = leseDienste({ agentsDir: dir, plutil: () => ({ StartCalendarInterval: { Hour: 3, Minute: 15 } }), launchctl: () => `-\t1\t${label}\n-\t0\t${PREFIX_EXTERN}nurgeladen\n` });
+  assert.deepEqual(r.dienste.map(d => d.label), [label, `${PREFIX_EXTERN}nurgeladen`]);
+  const [z] = baueDienste(r.dienste, r.geladen, new Map());
+  assert.equal(z.name, 'bildpruefung');
+  assert.deepEqual(z.gruende, ['Exit 1']);
 });
 
 test('leseDienste: nur genaue .plist-Dateien, unlesbare Plist bleibt sichtbar, nur geladene ohne Plist kommen dazu', () => {

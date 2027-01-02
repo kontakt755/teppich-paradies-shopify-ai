@@ -1,6 +1,6 @@
 /**
  * Uebersicht aller Automationen (Audit Nr. 17, 2026-12-03): drei Welten ohne gemeinsame Sicht.
- *   1. launchd-Dienste net.teppich-paradies.* (Plist, `launchctl list`, Statusdateien der Routinen)
+ *   1. launchd-Dienste net.teppich-paradies.* und de.teppichparadies.* (Plist, `launchctl list`, Statusdateien der Routinen)
  *   2. geplante Claude-App-Aufgaben unter ~/.claude/scheduled-tasks/<id>/SKILL.md (Zeitplan steht
  *      NICHT dort, nur Name und Beschreibung im Kopf)
  *   3. Cloud-Aufgaben: von hier nicht lesbar.
@@ -18,6 +18,9 @@ import { zeitText } from './stand-datei.mjs';
 import { VORPRUEFUNGEN, liesMerkzettel } from './ki-vorpruefung.mjs';
 
 export const PREFIX = 'net.teppich-paradies.';
+/** Aeltere Dienste ausserhalb des Repositorys (Bildpruefung): eigener Praefix, fiel bis 02.01.2027 unbemerkt aus (#3752). */
+export const PREFIX_EXTERN = 'de.teppichparadies.';
+const istEigener = label => label.startsWith(PREFIX) || label.startsWith(PREFIX_EXTERN);
 const WOCHENTAGE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const WOCHE_MIN = 7 * 24 * 60;
 /** "Ohne Erfolg seit mehr als so vielen Takten" gilt als auffaellig. */
@@ -123,7 +126,7 @@ function dauerText(ms) {
  */
 export function baueDienste(dienste, geladen, status, jetzt = new Date(), { launchctlFehler = false } = {}) {
   return dienste.map(({ label, plist }) => {
-    const name = label.startsWith(PREFIX) ? label.slice(PREFIX.length) : label;
+    const name = [PREFIX, PREFIX_EXTERN].reduce((n, p) => (n.startsWith(p) ? n.slice(p.length) : n), label);
     const takt = plist ? taktAusPlist(plist) : { art: 'sonst', text: 'ohne Plist', lueckeMin: null };
     const l = geladen.get(label) || null;
     const s = status.get(label) || null;
@@ -163,7 +166,7 @@ export function leseDienste({ agentsDir = LAUNCH_AGENTS_DIR, plutil, launchctl }
   try { dateien = fs.readdirSync(agentsDir); } catch { dateien = []; }
   const dienste = [];
   // Genau `<label>.plist`: Sicherungskopien (`.plist.sicherung-...`) zaehlen nicht.
-  for (const d of dateien.filter(n => n.startsWith(PREFIX) && n.endsWith('.plist')).sort()) {
+  for (const d of dateien.filter(n => istEigener(n) && n.endsWith('.plist')).sort()) {
     let plist = null;
     try { plist = lies(path.join(agentsDir, d)); } catch { plist = null; }
     dienste.push({ label: d.slice(0, -'.plist'.length), plist });
@@ -171,7 +174,7 @@ export function leseDienste({ agentsDir = LAUNCH_AGENTS_DIR, plutil, launchctl }
   let geladen = new Map();
   let launchctlFehler = false;
   try { geladen = parseLaunchctl(liste()); } catch { geladen = new Map(); launchctlFehler = true; }
-  for (const label of [...geladen.keys()].filter(l => l.startsWith(PREFIX) && !dienste.some(x => x.label === l)).sort()) dienste.push({ label, plist: null });
+  for (const label of [...geladen.keys()].filter(l => istEigener(l) && !dienste.some(x => x.label === l)).sort()) dienste.push({ label, plist: null });
   return { dienste, geladen, launchctlFehler };
 }
 
