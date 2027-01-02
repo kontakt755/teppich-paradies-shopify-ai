@@ -19,6 +19,9 @@
  * des Lexikons melden (entfernte Produkte als Mitteilung, Verlauf in produkte-aenderungen.json) und
  * bestelluebersicht.html neu bauen. Als Dienst aufgerufen startet danach die faellige
  * Musterkunden-Liste (montags ab 8 Uhr, scripts/musterkunden-liste.mjs).
+ *
+ * Seit 02.01.2027 (Issue 3749) auch die Warnung, wenn 36 Stunden keine Shop-Bestellung einging
+ * (lib/bestellluecke.mjs, eine Mac-Mitteilung je Luecke). Ein Fehler dabei steht nur im Protokoll.
  */
 
 import fs from 'node:fs';
@@ -26,11 +29,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus, pruefeGesundheit } from '../lib/routinen.mjs';
 import { nacharbeit } from '../lib/datenstand-nacharbeit.mjs';
+import { bestellluecke } from '../lib/bestellluecke.mjs';
 import { mitteilung } from './claude-lauf.mjs';
 import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { main as musterkundenListe } from './musterkunden-liste.mjs';
 
 export const TITEL = 'Datenstand des Sync-Dienstes';
+export const TITEL_LUECKE = 'Keine Bestellung im Shop';
 
 export function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
@@ -55,6 +60,10 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     if (mitteilen) meldeStoerung(TITEL, stand.meldung);
     if (n.mitteilung) melde(TITEL, n.mitteilung);
   }
+  try {
+    const zeile = bestellluecke(privat, { aktualisierung, jetzt, trocken, melde: text => melde(TITEL_LUECKE, text) });
+    if (zeile) aus(`${jetzt.toISOString()} ${zeile}`);
+  } catch (e) { aus(`${jetzt.toISOString()} Bestelllücke: FEHLER – ${e.message}`); }
   return stand.ok ? 0 : 1;
 }
 
