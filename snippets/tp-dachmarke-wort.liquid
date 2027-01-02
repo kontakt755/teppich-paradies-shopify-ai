@@ -1,0 +1,23 @@
+{%- doc -%}
+  Wortlaut am Wunschmass-Teppich abhaengig von der eigenen Dachmarke (custom.dachmarke).
+  Ohne Feld exakt der bisherige Text; mit Feld sind wir der Hersteller, also ohne
+  "vom Hersteller". Haelt die Entscheidung aus blocks/tp-einfass-konfigurator heraus.
+
+  @param {object} product - das Produkt
+  @param {string} teil - "satz": Satzanfang im Preiskasten; "json": Zeile fuer die Rechner-Daten
+{%- enddoc -%}
+{%- liquid
+  assign tdw_eigen = false
+  if product.metafields.custom.dachmarke.value != blank
+    assign tdw_eigen = true
+  endif
+  if teil == 'satz'
+    if tdw_eigen
+      echo 'Nach Ihrem Maß'
+    else
+      echo 'Vom Hersteller nach Ihrem Maß'
+    endif
+  elsif teil == 'json' and tdw_eigen
+    echo '"eigenmarke": true,'
+  endif
+-%}

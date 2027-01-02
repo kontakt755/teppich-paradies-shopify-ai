@@ -1,0 +1,22 @@
+{% doc %}
+  Dachmarke (eigene Handelsmarke, Inhaber 2026-12-07) als kleine Zeile ueber
+  dem Produkttitel. Quelle ist allein das Metafeld custom.dachmarke, gesetzt von
+  operations/scripts/marke-dachmarke.mjs; ohne Feld gibt das Snippet nichts aus.
+  Das Hersteller-Feld bleibt die Linienkennung und wird hier nicht benutzt.
+  @param {product} product - Produkt der Detailseite
+{% enddoc %}
+{%- assign tp_dm = product.metafields.custom.dachmarke.value | strip -%}
+{%- if tp_dm != blank -%}
+  <p class="tp-dachmarke">{{ tp_dm | escape }}</p>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-dachmarke {
+    margin: 0 0 2px;
+    font-size: var(--tp-fs-xs);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
+  }
+{% endstylesheet %}

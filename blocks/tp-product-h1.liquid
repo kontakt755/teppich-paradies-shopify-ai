@@ -15,6 +15,9 @@
   {%- capture tp_h1_display -%}{%- render 'tp-anzeigetitel', product: closest.product -%}{%- endcapture -%}
   {%- assign tp_h1_display = tp_h1_display | strip -%}
   {% assign product_title = '<h1>' | append: tp_h1_display | append: '</h1>' %}
+  {% if request.page_type == 'product' and closest.product.id == product.id %}
+    {% render 'tp-dachmarke', product: closest.product %}
+  {% endif %}
   {% render 'text', fallback_text: product_title, block: block %}
   {% if request.page_type == 'product' and closest.product.id == product.id %}
     {% render 'tp-vorwerk-hersteller', product: closest.product %}
