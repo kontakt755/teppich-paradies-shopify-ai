@@ -1,0 +1,70 @@
+{
+  "summen": [
+    "424,00 €",
+    "250,00 €"
+  ],
+  "gesendet": [
+    {
+      "items": [
+        {
+          "id": 9,
+          "quantity": 1000,
+          "properties": {
+            "Zu Teppich": "Testteppich nach Maß",
+            "Farbe": "Grau",
+            "Kante umlaufend": "10,00 m",
+            "Erklärung": "Anzahl 1000 = 10,00 m Kante – gehört zum Teppich darüber",
+            "_Gruppe": "x"
+          }
+        },
+        {
+          "id": 1,
+          "quantity": 600,
+          "properties": {
+            "Einfassung": "Gekettelt",
+            "Form": "Rechteck",
+            "Maße": "200 × 300 cm",
+            "Fläche (abgerechnet)": "6,00 m²",
+            "Kante umlaufend": "10,00 m",
+            "Farbnummer": "01",
+            "Garn": "Ton in Ton",
+            "Erklärung": "Anzahl 600 = 6,00 m² – ein Teppich",
+            "_Gruppe": "x",
+            "_Zuschnitt": "Testteppich nach Maß · Grau · 200 × 300 cm · Gekettelt · 6,00 m²"
+          }
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": 9,
+          "quantity": 700,
+          "properties": {
+            "Zu Teppich": "Testteppich nach Maß",
+            "Farbe": "Grau",
+            "Kante umlaufend": "7,00 m",
+            "Erklärung": "Anzahl 700 = 7,00 m Kante – gehört zum Teppich darüber",
+            "_Gruppe": "x"
+          }
+        },
+        {
+          "id": 1,
+          "quantity": 300,
+          "properties": {
+            "Einfassung": "Gekettelt",
+            "Form": "Rechteck",
+            "Maße": "150 × 200 cm",
+            "Fläche (abgerechnet)": "3,00 m²",
+            "Kante umlaufend": "7,00 m",
+            "Farbnummer": "01",
+            "Garn": "Ton in Ton",
+            "Erklärung": "Anzahl 300 = 3,00 m² – ein Teppich",
+            "_Gruppe": "x",
+            "_Zuschnitt": "Testteppich nach Maß · Grau · 150 × 200 cm · Gekettelt · 3,00 m²"
+          }
+        }
+      ]
+    }
+  ]
+}

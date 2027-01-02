@@ -506,8 +506,16 @@
     }
     // Erledigt: in diesem Seitenaufruf gekauft (Farbe egal, die Liste laeuft einmal durch)
     // oder als dieser Teppich in dieser Farbe und Form schon im Warenkorb (/cart.js).
+    // Band und Eckradius zaehlen mit (Issue 3589). Solange noch kein Band gewaehlt ist,
+    // wird ohne Band verglichen - wie vor der Aenderung.
     var imKorb = {};
-    function massImKorb(m) { return !!target && imKorb[target.id + '|' + FORM[form()] + '|' + m.w + 'x' + m.l] === true; }
+    function massImKorb(m) {
+      var liste = target ? imKorb[target.id + '|' + FORM[form()] + '|' + m.w + 'x' + m.l] : null;
+      if (!liste) return false;
+      var b = mitBand ? bandFest || (band ? bandText(band, ' ') : null) : null;
+      var r = form() === 'abgerundete-ecken' ? String(parseInt(eckradius(), 10) || '') : '';
+      return liste.some(function (z) { return (b === null || z.band === b) && z.radius === r; });
+    }
     function istFertig(m) { return m.fertig || massImKorb(m); }
     function eigeneMasseUrl() {
       if (!window.history || typeof window.history.replaceState !== 'function') return;
@@ -549,7 +557,8 @@
     // im Warenkorb liegt - sonst kam ein gekauftes Mass wieder als naechstes dran
     // (Doppelkauf). Darum mit /cart.js abgleichen: Hauptzeilen dieses Teppichs mit genau
     // dieser Farbe, Form und diesem Mass gelten als erledigt. Die Festpreis-Zeile traegt
-    // eine eigene Variante; ihre Farbe steht hinter dem Namen in _Zuschnitt. Fehlt der
+    // eine eigene Variante; die gewaehlte steht in _Quellvariante (apps/tp-festpreis).
+    // Aeltere Zeilen ohne diese Angabe: Farbe hinter dem Namen in _Zuschnitt. Fehlt der
     // Warenkorb oder passt nichts eindeutig, bleibt alles wie bisher.
     function korbMasse(korb) {
       var da = {};
@@ -559,10 +568,14 @@
         // Pauschale und Servicezeilen ("Zu Teppich") sind kein eigener Teppich.
         if (!m || p['Zu Teppich'] || p['_Zu Teppich']) return;
         var zs = String(p._Zuschnitt || '');
+        var quelle = String(p._Quellvariante || '');
+        var angaben = { band: String(p.Bandfarbe || p._Bandfarbe || ''), radius: String(parseInt(p.Eckradius || p._Eckradius, 10) || '') };
         varianten.forEach(function (v) {
-          var festpreis = !!d.produkt && zs.indexOf([d.produkt, v.farbe].filter(Boolean).join(' · ') + ' · ') === 0;
+          var festpreis = quelle ? quelle === String(v.id)
+            : !!d.produkt && zs.indexOf([d.produkt, v.farbe].filter(Boolean).join(' · ') + ' · ') === 0;
           var eigen = String(z.product_id) === String(d.produkt_id) ? String(z.id) === String(v.id) : festpreis;
-          if (eigen) da[v.id + '|' + (p.Form || p._Form) + '|' + Number(m[1]) + 'x' + Number(m[2])] = true;
+          var key = v.id + '|' + (p.Form || p._Form) + '|' + Number(m[1]) + 'x' + Number(m[2]);
+          if (eigen) (da[key] = da[key] || []).push(angaben);
         });
       });
       return da;
@@ -662,6 +675,9 @@
       groessenForm = f;
       groessenHaken = haken;
       groessenMaxW = maxW;
+      // Hat eine Kachel den Tastaturfokus, bekommt ihn nach dem Neuaufbau die mit demselben Mass.
+      var aktiv = document.activeElement;
+      var fokusMass = aktiv && aktiv !== groessen && groessen.contains(aktiv) ? aktiv.getAttribute('data-w') + 'x' + aktiv.getAttribute('data-l') : null;
       leeren(groessen);
       var passt = function (form, w, l) { return !M.pruefeMasse({ form: form, w: w, l: l, minW: minCm, minL: minCm, maxW: maxW, maxL: maxL, richtung: rollenRichtung }).length; };
       var liste = [];
@@ -696,6 +712,7 @@
           rechnen();
         });
         groessen.appendChild(b);
+        if (fokusMass === p[0] + 'x' + p[1]) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
       });
     }
 
