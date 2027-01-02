@@ -6,3 +6,4 @@
 - **Getestet:** `operations/tests/automationen-uebersicht.test.mjs` (neuer Fall), `npm run -s pruefen`.
 - **Risiken/Annahmen:** Stand-Datei und Control Center zeigen den Dienst erst, wenn sein Startskript die Hülle
   `dienst-status.mjs` aufruft. Das Skript liegt außerhalb dieses Repositorys.
+- **Nächste Stufe:** Startskript der Bildprüfung auf die Hülle umstellen, sobald dieser Stand im Dienst-Checkout liegt.
