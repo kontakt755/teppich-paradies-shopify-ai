@@ -228,3 +228,16 @@ test('Plan Runde Teppiche 2026-11-04: fuenfter Unterpunkt unter Standardgroessen
   const standard = neu.items[1].items.find((i) => i.id === 'gid://shopify/MenuItem/880157360462');
   assert.deepEqual(standard.items.map((i) => i.title), ['Kinderteppiche', 'Outdoor-Teppiche', 'Hochflor-Teppiche', 'Waschbare Teppiche', 'Runde Teppiche']);
 });
+
+test('Plan Reste-Einstieg 2026-12: nur der Hauptpunkt wechselt das Ziel, Unterpunkte und IDs bleiben', () => {
+  const stand = lesen('docs/weiterentwicklung/sicherung/2026-10-19-hauptmenue.json');
+  const neu = umbauen(stand, lesen('domains/shopify/menue-reste-einstieg-2026-12.json'));
+  assert.deepEqual(new Set(flach(neu.items).map((i) => i.id)), idMenge(menueAus(stand)));
+  const id = 'gid://shopify/MenuItem/887189668174';
+  assert.equal(neu.items.find((i) => i.id === id).resourceId, 'gid://shopify/Collection/705477607758');
+  // Reihenfolge oben folgt dem Menue vom 22.12. (Verlegung & Service an dritter Stelle), nicht der Sicherung.
+  const ziele = (items) => items.filter((i) => i.id !== id).map((i) => `${i.id} ${i.resourceId ?? i.url}`).sort();
+  assert.deepEqual(ziele(neu.items), ziele(menueAus(stand).items));
+  const unter = (items) => items.find((i) => i.id === id).items.map((i) => i.id);
+  assert.deepEqual(unter(neu.items), unter(menueAus(stand).items));
+});
