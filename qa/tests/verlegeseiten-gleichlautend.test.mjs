@@ -55,3 +55,23 @@ test('Vinyl-Verlegeseite fuehrt auch zu Laminat und Parkett', () => {
   const hero = Object.values(d.sections).find((x) => x.type === 'vinylboden-verlegen');
   assert.match(hero.settings.hero_titel, /Laminat & Parkett/);
 });
+
+test('Teppichboden und Treppe zeigen den Seitentext aus Shopify ohne zweite H1', () => {
+  for (const name of ['teppichboden-verlegen', 'treppenverlegung']) {
+    const d = vorlage(name);
+    const main = d.sections.main;
+    assert.ok(!main.disabled, `${name}: Seitentext ist ausgeblendet`);
+    assert.deepEqual(main.block_order, ['page-content'], `${name}: nur der Seitentext`);
+    // Die H1 steht im Einstieg darueber; ein Seitentitel waere die zweite.
+    assert.doesNotMatch(JSON.stringify(main), /<h1/i, `${name}: zweite H1`);
+    assert.ok(d.order.indexOf('main') < d.order.indexOf('tp_verlege_ablauf'), `${name}: Text steht vor dem Ablauf`);
+  }
+});
+
+test('Kontaktseite: Ladentext steht hinter Kontaktdaten und Formular', () => {
+  const d = vorlage('contact');
+  assert.deepEqual(d.sections.main.block_order, ['title'], 'Oben steht nur die H1');
+  const text = d.order.filter((id) => JSON.stringify(d.sections[id]).includes('"page-content"'));
+  assert.equal(text.length, 1, 'Seitentext genau einmal');
+  assert.ok(d.order.indexOf(text[0]) > d.order.indexOf('contact_form_DKFg93'), 'Telefon und Adresse zuerst');
+});
